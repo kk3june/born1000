@@ -1,0 +1,156 @@
+:root {
+  --paper: #f2f4ef;
+  --rule: #9fb59b;
+  --ink: #1e2b4a;
+  --ink-faint: #8a93a6;
+  --seal: #b3302a;
+  --serif: 'Hahmlet', 'Nanum Myeongjo', serif;
+  --sans: 'IBM Plex Sans KR', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 28px 16px 64px;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* 제목이 곧 입력칸 */
+.title {
+  font-size: clamp(1.6rem, 6.4vw, 2.35rem);
+  font-weight: 800;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  margin: 0 0 20px;
+}
+
+.pick select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid var(--ink);
+  padding: 0 2px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.sex { display: inline-flex; gap: 2px; vertical-align: baseline; }
+.sex button {
+  font: inherit;
+  color: var(--ink-faint);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0 3px;
+  cursor: pointer;
+}
+.sex button[aria-pressed='true'] { color: var(--ink); border-bottom-color: var(--ink); }
+
+/* 원고지 */
+.sheet { margin: 0; }
+#grid { display: block; width: 100%; height: auto; }
+
+.legend {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  color: var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+  min-height: 1.2em;
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend canvas { width: 14px; height: 14px; }
+
+/* 이야기 */
+.story { margin-top: 28px; min-height: 230px; }
+
+.steps {
+  display: flex;
+  gap: 14px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+}
+.steps li[aria-current='step'] { color: var(--ink); font-weight: 600; }
+
+.line {
+  font-size: clamp(1.25rem, 5vw, 1.6rem);
+  font-weight: 600;
+  line-height: 1.55;
+  margin: 0 0 10px;
+  word-break: keep-all;
+}
+
+.sub {
+  font-size: 1rem;
+  line-height: 1.8;
+  margin: 0 0 18px;
+  word-break: keep-all;
+}
+
+.events {
+  list-style: none;
+  padding: 0 0 0 14px;
+  margin: 0;
+  border-left: 2px solid var(--rule);
+}
+.events li {
+  font-size: 0.95rem;
+  line-height: 1.7;
+  margin-bottom: 8px;
+  word-break: keep-all;
+}
+.events b { font-family: var(--sans); font-weight: 600; margin-right: 6px; }
+
+/* 버튼 */
+.controls, .share { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+
+button.primary, button.ghost, button.stamp {
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 13px 22px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+button.primary { background: var(--ink); color: var(--paper); border: 2px solid var(--ink); flex: 1; }
+button.ghost { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+button.stamp { background: var(--seal); color: #fff; border: 2px solid var(--seal); flex: 1; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+button:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--seal);
+  outline-offset: 3px;
+}
+
+.toast { flex-basis: 100%; font-family: var(--sans); font-size: 0.9rem; margin: 4px 0 0; min-height: 1.3em; }
+
+.method {
+  margin-top: 40px;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.method summary { cursor: pointer; font-weight: 600; }
+.method ul { padding-left: 18px; }

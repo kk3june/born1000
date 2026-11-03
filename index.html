@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>그해 태어난 1,000명</title>
+  <meta name="description" content="부모님이, 내가 태어난 해에 함께 태어난 1,000명은 어떻게 살았을까. 통계청 자료로 원고지에 옮겨 봅니다.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@400;600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <main>
+    <h1 class="title">
+      <label class="pick">
+        <span class="sr-only">출생연도</span>
+        <select id="year"></select>
+      </label>년에 태어난
+      <span class="sex" role="radiogroup" aria-label="성별">
+        <button type="button" data-sex="all" aria-pressed="true">모두</button>
+        <button type="button" data-sex="female" aria-pressed="false">여자</button>
+        <button type="button" data-sex="male" aria-pressed="false">남자</button>
+      </span>
+      1,000명
+    </h1>
+
+    <figure class="sheet">
+      <canvas id="grid" role="img" aria-label="1,000칸 원고지. 한 칸이 한 사람입니다."></canvas>
+      <figcaption id="legend" class="legend"></figcaption>
+    </figure>
+
+    <section class="story" aria-live="polite">
+      <ol class="steps" id="steps"></ol>
+      <p class="line" id="line"></p>
+      <p class="sub" id="sub"></p>
+      <ul class="events" id="events"></ul>
+    </section>
+
+    <nav class="controls">
+      <button type="button" id="prev" class="ghost">이전</button>
+      <button type="button" id="next" class="primary">다음</button>
+    </nav>
+
+    <section class="share" id="share" hidden>
+      <button type="button" id="send" class="stamp">부모님께 보내기</button>
+      <button type="button" id="card" class="ghost">결과 이미지 저장</button>
+      <p class="toast" id="toast" role="status"></p>
+    </section>
+
+    <details class="method">
+      <summary>이 숫자는 어떻게 나왔나요</summary>
+      <ul>
+        <li>출생아 수는 1970년부터 통계청 인구동향조사, 그 이전은 UN 세계인구전망 추정치입니다.</li>
+        <li>지금 한국에 있는 사람, 학력, 혼인은 2025년 인구주택총조사(내국인) 기준입니다. 지금 살아 있는 사람만 집계되므로 일찍 세상을 떠난 분들의 삶은 담기지 않습니다.</li>
+        <li>'지금 한국에 없는 사람'에는 세상을 떠난 분과 해외로 떠난 분이 함께 있습니다.</li>
+        <li>1950~60년대생은 출생신고가 늦은 경우가 많아, 앞뒤 2년을 합쳐 평균을 냈습니다.</li>
+        <li>학력·혼인·자녀는 각각의 통계에 맞춰 따로 배정했습니다. 한 칸의 사람이 실제 한 명의 삶은 아닙니다.</li>
+        <li>자녀 수는 결혼한 적 있는 여성의 통계를 썼습니다.</li>
+      </ul>
+    </details>
+  </main>
+  <script type="module" src="src/app.mjs"></script>
+</body>
+</html>

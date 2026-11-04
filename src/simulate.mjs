@@ -5,6 +5,7 @@
 // - 학력·혼인·자녀는 서로 독립으로 배정한다. 실제로는 서로 상관이 있다.
 // - 자녀 수 분포는 기혼여성 통계를 결혼 경험이 있는 사람 모두에게 쓴다. 미혼은 0명으로 둔다.
 // - '지금 한국에 없는 사람'에는 사망과 해외 이주가 섞여 있다.
+// - 사는 곳·일·집도 학력·혼인과 독립으로 배정한다. 일·집은 5세 구간 통계, 집은 가구주 기준이다.
 
 export const TOTAL = 1000;
 
@@ -47,7 +48,7 @@ const SEX_SEED = { all: 0, male: 1, female: 2 };
 
 export function simulate(cohort, birthYear, sex = 'all') {
   const rand = rng(birthYear * 10 + SEX_SEED[sex]);
-  const { education, marital } = cohort.bySex[sex];
+  const { education, marital, place, work } = cohort.bySex[sex];
 
   const { alive } = allocate({ alive: cohort.aliveRatio, gone: 1 - cohort.aliveRatio }, TOTAL);
 
@@ -60,6 +61,16 @@ export function simulate(cohort, birthYear, sex = 'all') {
   const everMarried = marList.filter((s) => s !== 'never').length;
   const kidList = shuffled(allocate(cohort.children.pct, everMarried), rand);
 
+  // 사는 시도와 출생지 유형은 결합 비율로 함께 정한다 ('11|away' = 서울에 살고 다른 시도 출생)
+  const placeShares = {};
+  for (const [code, cell] of Object.entries(place)) for (const [type, v] of Object.entries(cell)) placeShares[`${code}|${type}`] = v;
+  const placeList = shuffled(allocate(placeShares, alive), rand);
+
+  const { working } = allocate({ working: work.working, idle: 1 - work.working }, alive);
+  const workList = shuffled({ ...allocate(work.occupations, working), none: alive - working }, rand);
+
+  const houseList = cohort.housing ? shuffled(allocate(cohort.housing, alive), rand) : [];
+
   const people = [];
   let k = 0;
   for (let i = 0; i < alive; i++) {
@@ -69,6 +80,10 @@ export function simulate(cohort, birthYear, sex = 'all') {
       education: eduList[i],
       marital: status,
       children: status === 'never' ? '0' : kidList[k++],
+      region: placeList[i].split('|')[0],
+      birthplace: placeList[i].split('|')[1],
+      work: workList[i], // 직업 키 또는 'none'(일하지 않음)
+      housing: houseList[i] ?? null, // 35세 미만은 null (가구주 기준 통계라 쓰지 않음)
     });
   }
   for (let i = alive; i < TOTAL; i++) people.push({ alive: false });

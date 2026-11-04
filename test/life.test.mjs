@@ -56,6 +56,13 @@ test('늘 "간다"를 고르면 학력·결혼 분포가 통계와 ±2%p 이내�
     const e = expect((p) => p.marital !== 'never');
     const g = got((m) => m.marital !== 'never');
     assert.ok(Math.abs(e - g) <= 0.02, `${year} ${sex} 결혼: 통계 ${e.toFixed(3)} / 결과 ${g.toFixed(3)}`);
+    const domestic = alive.filter((p) => p.birthplace !== 'abroad');
+    const eLeft = domestic.filter((p) => p.birthplace !== 'home').length / domestic.length;
+    const gLeft = got((m) => m.birthplace !== 'home');
+    assert.ok(Math.abs(eLeft - gLeft) <= 0.02, `${year} ${sex} 고향 떠남: 통계 ${eLeft.toFixed(3)} / 결과 ${gLeft.toFixed(3)}`);
+    const eWork = expect((p) => p.work !== 'none');
+    const gWork = got((m) => m.work !== 'none');
+    assert.ok(Math.abs(eWork - gWork) <= 0.02, `${year} ${sex} 일: 통계 ${eWork.toFixed(3)} / 결과 ${gWork.toFixed(3)}`);
   }
 });
 

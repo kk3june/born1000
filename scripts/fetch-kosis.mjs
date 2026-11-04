@@ -5,6 +5,9 @@ import { writeFile } from 'node:fs/promises';
 const apiKey = process.env.KOSIS_API_KEY;
 if (!apiKey) throw new Error('.env 에 KOSIS_API_KEY 가 없습니다');
 
+// 17개 시도 코드
+const SIDO = ['11', '21', '22', '23', '24', '25', '26', '29', '31', '32', '33', '34', '35', '36', '37', '38', '39'].join('+');
+
 // prdSe: 연간 표는 'Y', 인구총조사(5년 주기) 표는 'F'.
 // objL1, objL2, ... 는 통계표의 분류 순서(행정구역 → 성별 → 연령 등)를 따른다.
 const TABLES = [
@@ -18,6 +21,14 @@ const TABLES = [
     note: '연령(5세)별 출생자녀수별 기혼여성 (2025 인구총조사)' },
   { name: 'children_2020', tblId: 'DT_1PF2001', itmId: 'ALL', objL: ['00', 'ALL'], start: '2020', end: '2020',
     note: '연령(5세)별 출생자녀수별 기혼여성 (2020 인구총조사, 자녀 수 10명 이상까지 세분)' },
+  { name: 'birthplace', tblId: 'DT_1PB2502', itmId: 'ALL', objL: [SIDO, '0+1+2', 'ALL'], start: '2025', end: '2025',
+    note: '현 거주 시도/성별/연령(5세)별 출생지 유형 (2025 인구총조사)' },
+  { name: 'work', tblId: 'DT_1PC2502', itmId: 'ALL', objL: ['00', '0+1+2', 'ALL'], start: '2025', end: '2025',
+    note: '성별/연령(5세)별 경제활동상태 (2025 인구총조사, 15세 이상)' },
+  { name: 'occupation', tblId: 'DT_1PC2510', itmId: 'ALL', objL: ['00', '0+1+2', 'ALL'], start: '2025', end: '2025',
+    note: '성별/연령(5세)별 직업(대분류) 취업인구 (2025 인구총조사)' },
+  { name: 'housing', tblId: 'DT_1PE2510', itmId: 'ALL', objL: ['00', 'ALL'], start: '2025', end: '2025',
+    note: '가구주 연령(5세)별 점유형태 (2025 인구총조사, 일반가구)' },
 ];
 
 for (const t of TABLES) {

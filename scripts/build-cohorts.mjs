@@ -1,11 +1,14 @@
 // data/raw 의 원본을 출생연도(1950~2000)별 지표로 묶어 data/cohorts.json 으로 저장한다.
 // 인구총조사 기준일은 2025-11-01 이므로, 만 a세 ≈ (2025 - a)년생으로 본다 (약 10/12가 일치).
 import { readFile, writeFile } from 'node:fs/promises';
+import { REGION_NAME } from '../src/regions.mjs';
 
 const CENSUS_YEAR = 2025;
 const FIRST = 1950;
 const LAST = 2000;
 const load = async (f) => JSON.parse(await readFile(`data/raw/${f}`, 'utf8'));
+// KOSIS는 해당 없는 칸을 '-'로 준다 (예: 시군구가 하나뿐인 세종의 '같은 시도 다른 시군구')
+const num = (dt) => (dt === '-' ? 0 : +dt);
 
 // 1) 출생아 수: 1970년부터는 통계청 공식치, 그 이전은 UN 추정치
 const births = {};
@@ -60,6 +63,53 @@ const children = (age) => {
   };
 };
 
+// 5세 구간 표에서 나이가 속한 구간의 이름을 찾는다 ('70~74세', '70-74세', '70 ~ 74세', '75세 이상')
+const inBand = (label, age) => {
+  const m = /(\d+)\s*[~-]\s*(\d+)세|(\d+)세 이상/.exec(label);
+  return !!m && (m[3] ? age >= +m[3] : age >= +m[1] && age <= +m[2]);
+};
+
+// 사는 곳과 출생지: 시도 × 출생지 유형의 결합 비율 (성별별)
+// home: 태어난 시군구에 그대로 / province: 같은 시도 안 다른 시군구 / away: 다른 시도 / abroad: 국외 등
+const birthRows = (await load('kosis_birthplace.json')).rows;
+const place = (sexCode, age) => {
+  const rows = birthRows.filter((r) => r.C2 === String(sexCode) && inBand(r.C3_NM, age));
+  const v = (region, id) => num(rows.find((r) => r.C1 === region && r.ITM_ID === id)?.DT ?? '-');
+  const out = {};
+  let total = 0;
+  for (const code of Object.keys(REGION_NAME)) {
+    const cell = { home: v(code, 'T10') + v(code, 'T20'), province: v(code, 'T31'), away: v(code, 'T32'), abroad: v(code, 'T40') };
+    out[code] = cell;
+    total += cell.home + cell.province + cell.away + cell.abroad;
+  }
+  for (const cell of Object.values(out)) for (const k of Object.keys(cell)) cell[k] /= total;
+  return out;
+};
+
+// 일: 일하는 비율과, 일하는 사람의 직업 비율
+const OCCUPATIONS = { T02: 'manager', T03: 'professional', T04: 'clerk', T05: 'service', T06: 'sales', T07: 'farming',
+  T08: 'craft', T09: 'machine', T10: 'labor', T11: 'other' };
+const workRows = (await load('kosis_work.json')).rows;
+const occRows = (await load('kosis_occupation.json')).rows;
+const work = (sexCode, age) => {
+  const pick = (rows, id) => num(rows.find((r) => r.C2 === String(sexCode) && inBand(r.C3_NM, age) && r.ITM_ID === id).DT);
+  const occTotal = pick(occRows, 'T00');
+  return {
+    working: pick(workRows, 'T10') / pick(workRows, 'T00'),
+    occupations: Object.fromEntries(Object.entries(OCCUPATIONS).map(([id, key]) => [key, pick(occRows, id) / occTotal])),
+  };
+};
+
+// 집: 가구주 나이 기준이라 35세 이상에만 쓴다 (그 아래는 부모와 사는 경우가 많아 맞지 않음)
+const houseRows = (await load('kosis_housing.json')).rows;
+const housing = (age) => {
+  if (age < 35) return null;
+  const rows = houseRows.filter((r) => inBand(r.C2_NM, age));
+  const v = (id) => num(rows.find((r) => r.ITM_ID === id).DT);
+  const t = v('T10');
+  return { own: v('T20') / t, jeonse: v('T30') / t, monthly: (v('T40') + v('T50') + v('T60')) / t, free: v('T70') / t };
+};
+
 // 생존 비율: 출생신고 지연 등으로 서류상 출생연도가 1~2년씩 어긋나므로
 // 앞뒤 2년(5년 창)의 생존자 합 ÷ 출생아 합으로 매끈하게 만든다. 범위 끝에서는 창이 잘린다.
 const aliveAt = (y) => edu[0][CENSUS_YEAR - y].T10;
@@ -86,20 +136,28 @@ for (let y = FIRST; y <= LAST; y++) {
     bySex: Object.fromEntries(Object.entries(SEX).map(([name, code]) => [name, {
       education: education(edu[code][age]),
       marital: marital(mar[code][age], age),
+      place: place(code, age),
+      work: work(code, age),
     }])),
     children: children(age), // 기혼여성 기준
+    housing: housing(age), // 가구주 기준, 35세 미만은 null
   };
 }
 
 // 완료 기준: 51개 연도 × 5개 지표가 모두 숫자로 채워짐
 const missing = [];
 for (const [y, c] of Object.entries(cohorts)) {
-  const vals = [c.births.count, c.aliveRatio, ...Object.values(c.children.pct)];
-  for (const s of Object.values(c.bySex)) {
-    vals.push(...Object.values(s.education).map((e) => e.total));
-    vals.push(s.marital.never, s.marital.married, s.marital.widowed, s.marital.divorced);
+  const vals = { births: c.births.count, aliveRatio: c.aliveRatio, ...Object.fromEntries(Object.entries(c.children.pct).map(([k, v]) => [`children.${k}`, v])) };
+  for (const [sx, s] of Object.entries(c.bySex)) {
+    for (const [k, e] of Object.entries(s.education)) vals[`${sx}.education.${k}`] = e.total;
+    for (const k of ['never', 'married', 'widowed', 'divorced']) vals[`${sx}.marital.${k}`] = s.marital[k];
+    vals[`${sx}.work.working`] = s.work.working;
+    for (const [k, v] of Object.entries(s.work.occupations)) vals[`${sx}.work.${k}`] = v;
+    for (const [code, cell] of Object.entries(s.place)) for (const [k, v] of Object.entries(cell)) vals[`${sx}.place.${code}.${k}`] = v;
   }
-  if (vals.some((v) => !Number.isFinite(v))) missing.push(y);
+  for (const [k, v] of Object.entries(c.housing ?? {})) vals[`housing.${k}`] = v;
+  const bad = Object.entries(vals).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k);
+  if (bad.length) missing.push(`${y}(${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ' 외' : ''})`);
 }
 if (missing.length) throw new Error(`비어 있는 연도: ${missing.join(', ')}`);
 

@@ -3,11 +3,31 @@
 // 늘 '간다'를 고르면 결과 분포가 통계(2025 인구총조사)와 같아진다.
 // 결혼 나이, 출생지처럼 데이터에 없는 사실은 지어내지 않는다.
 import { simulate, TOTAL } from './simulate.mjs';
+import { REGION_NAME } from './regions.mjs';
 
 export const NOW_YEAR = 2025;
 
 const RANK = { none: 0, elementary: 1, middle: 2, high: 3, college: 4, university: 5, master: 6, doctor: 7 };
 const KID_WORD = { 1: '하나', 2: '둘', 3: '셋', '4+': '넷 이상' };
+const JOB = {
+  manager: { name: '관리자', line: '관리자로 일합니다' },
+  professional: { name: '전문직', line: '전문직으로 일합니다' },
+  clerk: { name: '사무직', line: '사무직으로 일합니다' },
+  service: { name: '서비스직', line: '서비스직으로 일합니다' },
+  sales: { name: '판매직', line: '판매 일을 합니다' },
+  farming: { name: '농림어업', line: '농사를 짓거나 바다, 숲에서 일합니다' },
+  craft: { name: '기능직', line: '기술을 가진 기능직으로 일합니다' },
+  machine: { name: '기계 조작·조립', line: '기계를 다루거나 조립하는 일을 합니다' },
+  labor: { name: '단순 노무', line: '몸을 쓰는 단순 노무 일을 합니다' },
+  other: { name: '그 밖의 일', line: '그 밖의 일을 합니다' },
+};
+const HOUSE_LINE = {
+  own: '당신은 자기 집에 삽니다.',
+  jeonse: '당신은 전세로 삽니다.',
+  monthly: '당신은 월세로 삽니다.',
+  free: '당신은 관사나 사택처럼 집세를 내지 않는 집에 삽니다.',
+};
+const HOUSE_NAME = { own: '자기 집', jeonse: '전세', monthly: '월세', free: '무상' };
 
 // 받침 유무로 조사 고르기 (괄호 등은 건너뛴다)
 export const josa = (word, withBatchim, without) => {
@@ -66,7 +86,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, rand }) {
     .map((e) => ({ age: e.year - Y, title: e.title, detail: e.detail }));
   const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age });
 
-  const my = { education: 'none', status: 'graduated', marital: 'never', children: '0' };
+  const my = { education: 'none', status: 'graduated', marital: 'never', children: '0', region: null, birthplace: 'home', work: 'none', housing: null };
+  const { place, work } = cohort.bySex[sex];
 
   // ---------- 태어남 ----------
   const born = cohort.births.source.startsWith('UN')
@@ -157,6 +178,41 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, rand }) {
     (p) => (RANK[p.education] >= nextRank(fork) ? 'went' : RANK[p.education] >= RANK[fork.from] ? 'stopped' : 'earlier'));
   }
 
+  // ---------- 고향 ----------
+  // 고향 = 태어난 시군구. 국외 출생은 고를 수 없으므로 국내 출생 안에서 비율을 잡는다.
+  const sum = (type) => Object.values(place).reduce((a, cell) => a + cell[type], 0);
+  const pLeave = (sum('province') + sum('away')) / (sum('home') + sum('province') + sum('away'));
+  const regionWeights = (types) => Object.fromEntries(Object.entries(place).map(([code, cell]) => [code, types.reduce((a, t) => a + cell[t], 0)]));
+  if (age >= 20) {
+    const pick = yield {
+      key: 'fork-home', ...at(20),
+      lines: ['스무 살이 되었습니다.', '태어난 고장을 떠날까요?'],
+      events: eventsIn(17, 20),
+      choice: { options: [{ key: 'leave', label: '고향을 떠난다' }, { key: 'stay', label: '고향에 남는다' }] },
+    };
+    const leave = rand() < (pick === 'leave' ? pLeave : 1 - pLeave) ? pick === 'leave' : pick !== 'leave';
+    if (leave) {
+      my.birthplace = pickWeighted({ province: sum('province'), away: sum('away') }, rand);
+      my.region = pickWeighted(regionWeights([my.birthplace]), rand);
+    } else {
+      my.region = pickWeighted(regionWeights(['home']), rand);
+    }
+    const region = REGION_NAME[my.region];
+    const wanted = (pick === 'leave') === leave;
+    const lines = leave
+      ? [wanted ? '당신은 고향을 떠났습니다.' : '당신은 고향에 남고 싶었지만, 떠나야 했습니다.',
+        my.birthplace === 'away' ? `지금은 태어난 곳과 다른 시도인 ${region}에 삽니다.` : `멀리 가지는 않았습니다. 지금은 같은 ${region} 안의 다른 도시에 삽니다.`]
+      : [wanted ? '당신은 고향에 남았습니다.' : '당신은 고향을 떠나고 싶었지만, 결국 남았습니다.', `지금도 태어난 고장(${region})에서 삽니다.`];
+    const cnt = (type) => count((p) => p.birthplace === type);
+    yield {
+      key: 'result-home', ...at(20), lines, events: [],
+      stat: `동갑 ${A}명 중 ${cnt('province') + cnt('away')}명이 태어난 고장을 떠나 살고 있습니다. 그중 ${cnt('away')}명은 다른 시도로 갔습니다.`,
+      vis: vis([{ key: 'home', label: `고향에 삶 ${cnt('home')}명` }, { key: 'province', label: `같은 시도 안으로 ${cnt('province')}명` },
+        { key: 'away', label: `다른 시도로 ${cnt('away')}명` }, { key: 'abroad', label: `국외 출생 ${cnt('abroad')}명` }],
+      my.birthplace, (p) => p.birthplace),
+    };
+  }
+
   // ---------- 결혼 ----------
   const everMarried = count((p) => p.marital !== 'never');
   if (age >= 20) {
@@ -209,6 +265,41 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, rand }) {
     yield { key: 'old', heading: '60살 이후', years: `${Y + 60}년부터`, progress: 60 / age, lines: ['당신은 이런 시대를 지나왔습니다.'], events: eventsIn(60, 200), stat: '' };
   }
 
+  // ---------- 지금: 일 ----------
+  const nowAt = { heading: `${age}살`, years: `${NOW_YEAR}년, 지금`, progress: 1 };
+  if (rand() < work.working) my.work = pickWeighted(work.occupations, rand);
+  {
+    const working = count((p) => p.work !== 'none');
+    const jobCount = (k) => count((p) => p.work === k);
+    const top = Object.keys(JOB).sort((a, b) => jobCount(b) - jobCount(a));
+    const shown = [...new Set([...top.slice(0, 4), ...(my.work !== 'none' ? [my.work] : [])])];
+    const restCount = working - shown.reduce((a, k) => a + jobCount(k), 0);
+    yield {
+      key: 'now-work', ...nowAt,
+      lines: [my.work === 'none' ? '지금 당신은 일을 하지 않습니다.' : `지금 당신은 ${JOB[my.work].line}.`],
+      events: [],
+      stat: `동갑 ${A}명 중 ${working}명이 지금 일하고 있습니다. 가장 많은 일은 ${JOB[top[0]].name}입니다.`
+        + (age >= 70 ? ' (70세 이상은 한 구간으로 묶인 통계라 실제보다 낮게 나올 수 있습니다.)' : ''),
+      vis: vis([...shown.map((k) => ({ key: k, label: `${JOB[k].name} ${jobCount(k)}명` })),
+        ...(restCount > 0 ? [{ key: 'rest', label: `그 밖의 일 ${restCount}명` }] : []),
+        { key: 'none', label: `일하지 않음 ${A - working}명` }],
+      my.work, (p) => (p.work === 'none' || shown.includes(p.work) ? p.work : 'rest')),
+    };
+  }
+
+  // ---------- 지금: 집 (가구주 기준 통계라 35세 이상만) ----------
+  if (cohort.housing) {
+    my.housing = pickWeighted(cohort.housing, rand);
+    const houseCount = (k) => count((p) => p.housing === k);
+    yield {
+      key: 'now-home', ...nowAt,
+      lines: [HOUSE_LINE[my.housing]],
+      events: [],
+      stat: `당신 또래가 꾸린 가구 중 ${Math.round(cohort.housing.own * 100)}%가 자기 집에 삽니다. 전세는 ${Math.round(cohort.housing.jeonse * 100)}%, 월세는 ${Math.round(cohort.housing.monthly * 100)}%입니다.`,
+      vis: vis(Object.keys(HOUSE_NAME).map((k) => ({ key: k, label: `${HOUSE_NAME[k]} ${houseCount(k)}명` })), my.housing, (p) => p.housing),
+    };
+  }
+
   // ---------- 지금 ----------
   const m = (k) => count((p) => p.marital === k);
   const nowLine = {
@@ -235,6 +326,10 @@ function summarize(Y, my, final) {
   else {
     const name = schoolName(my.education, Y);
     parts.push(my.status === 'enrolled' ? `${name}에 다니고 있고,` : my.status === 'dropped' ? `${josa(name, '을', '를')} 다니다 그만두었고,` : `${name}까지 다녔고,`);
+  }
+  if (my.region) {
+    const region = REGION_NAME[my.region];
+    parts.push(my.birthplace === 'home' ? `고향 ${josa(region, '을', '를')} 지키며 살고,` : `고향을 떠나 ${region}에 살고,`);
   }
   if (my.marital === 'never') parts.push(final ? '결혼하지 않았다.' : '아직 결혼하지 않았다.');
   else parts.push(my.children === '0' ? '결혼했고 아이는 없다.' : `결혼해 아이 ${josa(KID_WORD[my.children], '을', '를')} 길렀다.`);

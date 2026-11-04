@@ -30,6 +30,15 @@ for (const [year, c] of Object.entries(cohorts)) {
         assert.ok(Math.abs(share(alive, 'marital', status) - marital[status]) <= TOLERANCE, `혼인 ${status}`);
       }
 
+      const { work, place } = c.bySex[sex];
+      assert.ok(Math.abs(alive.filter((p) => p.work !== 'none').length / alive.length - work.working) <= TOLERANCE, '일하는 비율');
+      const away = Object.values(place).reduce((a, cell) => a + cell.away, 0);
+      assert.ok(Math.abs(share(alive, 'birthplace', 'away') - away) <= TOLERANCE, '다른 시도 출생');
+      const seoul = Object.values(place['11']).reduce((a, b) => a + b, 0);
+      assert.ok(Math.abs(share(alive, 'region', '11') - seoul) <= TOLERANCE, '서울 거주');
+      if (c.housing) assert.ok(Math.abs(share(alive, 'housing', 'own') - c.housing.own) <= TOLERANCE, '자기 집');
+      else assert.ok(alive.every((p) => p.housing === null), '35세 미만은 집 정보 없음');
+
       const married = alive.filter((p) => p.marital !== 'never');
       for (const [n, v] of Object.entries(c.children.pct)) {
         if (married.length >= 100) assert.ok(Math.abs(share(married, 'children', n) - v) <= TOLERANCE, `자녀 ${n}`);

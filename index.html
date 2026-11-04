@@ -2,64 +2,93 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f4ef">
   <title>그해 태어난 1,000명</title>
-  <meta name="description" content="부모님이, 내가 태어난 해에 함께 태어난 1,000명은 어떻게 살았을까. 통계청 자료로 원고지에 옮겨 봅니다.">
+  <meta name="description" content="태어난 해를 고르면, 그해 태어난 한 사람의 인생을 살아 봅니다. 통계청 자료로 만들었습니다.">
+  <meta property="og:title" content="그해 태어난 1,000명">
+  <meta property="og:description" content="엄마 아빠가 태어난 해에 태어났다면, 나는 어떻게 살았을까.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@400;600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-  <main>
-    <h1 class="title">
-      <label class="pick">
-        <span class="sr-only">출생연도</span>
+  <!-- 시작 -->
+  <section class="screen" id="start">
+    <div class="body">
+      <h1 class="brand">그해 태어난<br>1,000명</h1>
+      <p class="lead">태어난 해를 고르면, 그해 태어난 한 사람의 인생을 살아 봅니다.</p>
+      <p class="hint">부모님이 태어난 해를 골라 보세요.</p>
+
+      <label class="field">
+        <span>태어난 해</span>
         <select id="year"></select>
-      </label>년에 태어난
-      <span class="sex" role="radiogroup" aria-label="성별">
-        <button type="button" data-sex="all" aria-pressed="true">모두</button>
-        <button type="button" data-sex="female" aria-pressed="false">여자</button>
-        <button type="button" data-sex="male" aria-pressed="false">남자</button>
-      </span>
-      1,000명
-    </h1>
+      </label>
 
-    <figure class="sheet">
-      <canvas id="grid" role="img" aria-label="1,000칸 원고지. 한 칸이 한 사람입니다."></canvas>
-      <figcaption id="legend" class="legend"></figcaption>
-    </figure>
+      <fieldset class="field">
+        <legend>성별</legend>
+        <div class="segment">
+          <button type="button" data-sex="female" aria-pressed="false">여자</button>
+          <button type="button" data-sex="male" aria-pressed="false">남자</button>
+          <button type="button" data-sex="random" aria-pressed="true">아무나</button>
+        </div>
+      </fieldset>
+    </div>
+    <div class="bar">
+      <button type="button" class="primary" id="begin">태어나기</button>
+    </div>
+  </section>
 
-    <section class="story" aria-live="polite">
-      <ol class="steps" id="steps"></ol>
-      <p class="line" id="line"></p>
-      <p class="sub" id="sub"></p>
+  <!-- 장면 -->
+  <section class="screen" id="life" hidden>
+    <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+    <div class="body scene" id="scene">
+      <figure class="crowd">
+        <canvas id="crowd" role="img" aria-label="동갑 1,000명. 빨간 점이 당신입니다."></canvas>
+        <figcaption class="legend" id="legend"></figcaption>
+      </figure>
+      <p class="years" id="years"></p>
+      <h2 class="heading" id="heading" tabindex="-1"></h2>
+      <div class="lines" id="lines"></div>
       <ul class="events" id="events"></ul>
-    </section>
+      <p class="stat" id="stat"></p>
+    </div>
+    <div class="bar stack">
+      <div class="options" id="options"></div>
+      <button type="button" class="primary" id="next">다음</button>
+    </div>
+  </section>
 
-    <nav class="controls">
-      <button type="button" id="prev" class="ghost">이전</button>
-      <button type="button" id="next" class="primary">다음</button>
-    </nav>
-
-    <section class="share" id="share" hidden>
-      <button type="button" id="send" class="stamp">부모님께 보내기</button>
-      <button type="button" id="card" class="ghost">결과 이미지 저장</button>
+  <!-- 마지막 -->
+  <section class="screen" id="end" hidden>
+    <div class="body">
+      <p class="years">당신의 인생</p>
+      <h2 class="summary" id="summary" tabindex="-1"></h2>
+      <p class="stat" id="endStat"></p>
       <p class="toast" id="toast" role="status"></p>
-    </section>
 
-    <details class="method">
-      <summary>이 숫자는 어떻게 나왔나요</summary>
-      <ul>
-        <li>출생아 수는 1970년부터 통계청 인구동향조사, 그 이전은 UN 세계인구전망 추정치입니다.</li>
-        <li>지금 한국에 있는 사람, 학력, 혼인은 2025년 인구주택총조사(내국인) 기준입니다. 지금 살아 있는 사람만 집계되므로 일찍 세상을 떠난 분들의 삶은 담기지 않습니다.</li>
-        <li>'지금 한국에 없는 사람'에는 세상을 떠난 분과 해외로 떠난 분이 함께 있습니다.</li>
-        <li>1950~60년대생은 출생신고가 늦은 경우가 많아, 앞뒤 2년을 합쳐 평균을 냈습니다.</li>
-        <li>학력·혼인·자녀는 각각의 통계에 맞춰 따로 배정했습니다. 한 칸의 사람이 실제 한 명의 삶은 아닙니다.</li>
-        <li>자녀 수는 결혼한 적 있는 여성의 통계를 썼습니다.</li>
-      </ul>
-    </details>
-  </main>
+      <details class="method">
+        <summary>이 인생은 어떻게 만들어졌나요</summary>
+        <ul>
+          <li>학력·혼인·자녀는 2025년 인구주택총조사(내국인)의 비율대로 정해집니다. 출생아 수는 1970년부터 통계청 인구동향조사, 그 이전은 UN 추정치입니다.</li>
+          <li>지금 한국에 살고 있는 사람 중 한 명으로 태어납니다. 일찍 세상을 떠난 분들의 삶은 통계에 남지 않아 담지 못했습니다.</li>
+          <li>'지금 이 땅에 없는 사람'에는 세상을 떠난 분과 해외로 떠난 분이 함께 있습니다.</li>
+          <li>학력·혼인·자녀는 서로 따로 정해집니다. 실제로는 서로 영향을 주고받습니다.</li>
+          <li>결혼한 나이, 태어난 곳처럼 통계가 없는 내용은 지어내지 않았습니다.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="bar stack">
+      <button type="button" class="stamp" id="send">부모님께 보내기</button>
+      <div class="row">
+        <button type="button" class="ghost" id="again">다시 태어나기</button>
+        <button type="button" class="ghost" id="other">다른 해로</button>
+      </div>
+      <button type="button" class="link" id="card">결과 이미지 저장</button>
+    </div>
+  </section>
+
   <script type="module" src="src/app.mjs"></script>
 </body>
 </html>

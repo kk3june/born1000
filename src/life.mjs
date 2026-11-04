@@ -1,0 +1,254 @@
+// 한 출생연도에 태어나 지금 한국에 사는 한 사람의 인생을 장면 단위로 펼친다.
+// 갈림길에서 사용자가 고르면, 결과는 그해 동갑들의 실제 비율로 정해진다.
+// 늘 '간다'를 고르면 결과 분포가 통계(2025 인구총조사)와 같아진다.
+// 결혼 나이, 출생지처럼 데이터에 없는 사실은 지어내지 않는다.
+import { simulate, TOTAL } from './simulate.mjs';
+
+export const NOW_YEAR = 2025;
+
+const RANK = { none: 0, elementary: 1, middle: 2, high: 3, college: 4, university: 5, master: 6, doctor: 7 };
+const KID_WORD = { 1: '하나', 2: '둘', 3: '셋', '4+': '넷 이상' };
+
+// 받침 유무로 조사 고르기 (괄호 등은 건너뛴다)
+export const josa = (word, withBatchim, without) => {
+  const last = [...word].reverse().find((ch) => ch >= '가' && ch <= '힣');
+  return word + ((last.charCodeAt(0) - 0xac00) % 28 ? withBatchim : without);
+};
+
+// 1996년 3월부터 국민학교가 초등학교로 바뀌었다 (입학 연도 기준)
+const schoolName = (level, birthYear) => ({
+  elementary: birthYear + 7 < 1996 ? '국민학교' : '초등학교',
+  middle: '중학교', high: '고등학교', college: '전문대', university: '대학교', master: '대학원', doctor: '박사과정',
+}[level]);
+
+// 갈림길: 나이, 지금 단계, 고를 수 있는 다음 단계
+const SCHOOL_FORKS = [
+  { age: 13, from: 'elementary', to: ['middle'] },
+  { age: 16, from: 'middle', to: ['high'] },
+  { age: 19, from: 'high', to: ['university', 'college'] },
+  { age: 23, from: 'university', to: ['master'] },
+  { age: 25, from: 'master', to: ['doctor'] },
+];
+
+// 순위가 '그 단계 이상'을 뜻하므로, 전문대에 '간' 사람에는 대학교 이상도 포함된다.
+// 갈림길에서 '더 나아간' 것으로 치는 최소 순위 (고졸 갈림길은 전문대 이상)
+const nextRank = (fork) => Math.min(...fork.to.map((lv) => RANK[lv]));
+
+function pickWeighted(weights, rand) {
+  const entries = Object.entries(weights);
+  const total = entries.reduce((a, [, w]) => a + w, 0);
+  let r = rand() * total;
+  for (const [k, w] of entries) if ((r -= w) < 0) return k;
+  return entries.at(-1)[0];
+}
+
+// 1,000개 점의 무리 나누기. of(사람) → 무리 키. 지금 한국에 없는 사람은 늘 'gone'.
+const makeVis = (gone) => (groups, mine, of) => ({
+  groups: [...groups, { key: 'gone', label: `지금 이 땅에 없음 ${gone}명` }], mine, of: (p) => (p.alive ? of(p) : 'gone'),
+});
+
+export function startLife({ cohort, birthYear, sex, events, rand }) {
+  const people = simulate(cohort, birthYear, sex);
+  const alive = people.filter((p) => p.alive);
+  const meIndex = people.indexOf(alive[Math.floor(rand() * alive.length)]);
+  return { people, meIndex, steps: lifeSteps({ cohort, birthYear, sex, people, alive, events, rand }) };
+}
+
+function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, rand }) {
+  const age = cohort.age;
+  const A = alive.length;
+  const final = cohort.bySex[sex].marital.final;
+  const count = (pred) => alive.filter(pred).length;
+  const vis = makeVis(TOTAL - A);
+  const reached = (rank) => count((p) => RANK[p.education] >= rank);
+  const eventsIn = (from, to) => events
+    .filter((e) => e.year >= Y && e.year <= NOW_YEAR && e.year - Y >= from && e.year - Y <= Math.min(to, age))
+    .map((e) => ({ age: e.year - Y, title: e.title, detail: e.detail }));
+  const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age });
+
+  const my = { education: 'none', status: 'graduated', marital: 'never', children: '0' };
+
+  // ---------- 태어남 ----------
+  const born = cohort.births.source.startsWith('UN')
+    ? `약 ${Math.round(cohort.births.count / 10000)}만 명`
+    : `${cohort.births.count.toLocaleString('ko-KR')}명`;
+  yield {
+    key: 'birth', heading: `${Y}년`, years: '태어남', progress: 0,
+    lines: ['당신이 태어났습니다.', `그해 이 땅에서 ${born}이 함께 태어났습니다.`],
+    events: eventsIn(0, 6),
+    stat: `그중 1,000명을 따라가 봅니다. 그 1,000명 중 ${TOTAL - A}명은 지금 이 땅에 없습니다. 당신은 지금 한국에 사는 ${A}명 중 한 명입니다.`,
+    vis: vis([{ key: 'here', label: `지금 한국에 사는 ${A}명` }], 'here', () => 'here'),
+  };
+
+  // ---------- 학교 ----------
+  if (age >= 7) {
+    const entered = reached(RANK.elementary);
+    const elem = schoolName('elementary', Y);
+    const go = rand() < entered / A;
+    if (go) my.education = 'elementary';
+    yield {
+      key: 'school-entry', ...at(7),
+      lines: [go ? `${elem}에 들어갔습니다.` : '당신은 학교에 다니지 못했습니다.'],
+      events: eventsIn(7, 12),
+      stat: go ? `동갑 ${A}명 중 ${entered}명이 학교에 다녔습니다.` : `동갑 ${A}명 중 ${A - entered}명도 학교에 다니지 못했습니다.`,
+      vis: vis([{ key: 'in', label: `학교에 다님 ${entered}명` }, { key: 'out', label: `다니지 못함 ${A - entered}명` }],
+        go ? 'in' : 'out', (p) => (RANK[p.education] >= 1 ? 'in' : 'out')),
+    };
+
+    for (const fork of SCHOOL_FORKS) {
+      if (my.education !== fork.from || age < fork.age) continue;
+      const fromName = schoolName(fork.from, Y);
+      const base = reached(RANK[fork.from]);
+      const options = [
+        ...fork.to.map((lv) => ({ key: lv, label: `${schoolName(lv, Y)}에 간다` })),
+        { key: 'stop', label: '여기까지 다닌다' },
+      ];
+      const pick = yield {
+        key: `fork-${fork.from}`, ...at(fork.age),
+        lines: [`${josa(fromName, '을', '를')} 마쳤습니다.`, '이제 어떻게 할까요?'],
+        events: eventsIn(fork.age - 3, fork.age),
+        choice: { options },
+      };
+
+      const target = fork.to.includes(pick) ? pick : null;
+      if (!target) {
+        yield {
+          key: `stop-${fork.from}`, ...at(fork.age),
+          lines: [`당신은 ${fromName}까지 다니기로 했습니다.`],
+          events: [],
+          stat: `${josa(fromName, '을', '를')} 마친 동갑 ${base}명 중 ${base - reached(nextRank(fork))}명이 거기서 멈췄습니다.`,
+          vis: forkVis(fork, fromName, 'stopped'),
+        };
+        break;
+      }
+      const went = reached(RANK[target]);
+      const ok = rand() < went / base;
+      const targetName = schoolName(target, Y);
+      if (ok) my.education = target;
+      yield {
+        key: `result-${target}`, ...at(fork.age),
+        lines: [ok ? `당신은 ${targetName}에 갔습니다.` : `당신은 ${targetName}에 가고 싶었지만, 뜻대로 되지 않았습니다.`],
+        events: [],
+        stat: `${josa(fromName, '을', '를')} 마친 동갑 ${base}명 중 ${went}명이 ${targetName}${target === 'college' ? ' 이상' : ''}에 갔습니다.`,
+        vis: vis([{ key: 'went', label: `${targetName}${target === 'college' ? ' 이상' : ''}에 감 ${went}명` },
+          { key: 'stopped', label: `${fromName}에서 멈춤 ${base - went}명` },
+          { key: 'earlier', label: `그 전에 멈춤 ${A - base}명` }],
+        ok ? 'went' : 'stopped',
+        (p) => (RANK[p.education] >= RANK[target] ? 'went' : RANK[p.education] >= RANK[fork.from] ? 'stopped' : 'earlier')),
+      };
+      if (!ok) break;
+    }
+
+    // 마지막 단계의 졸업/중퇴/재학
+    if (my.education !== 'none') {
+      const e = cohort.bySex[sex].education[my.education];
+      if (e.graduated && rand() >= e.graduated / e.total) {
+        const higher = RANK[my.education] >= RANK.college;
+        my.status = higher && age < 30 ? 'enrolled' : 'dropped';
+      }
+    }
+  }
+
+  function forkVis(fork, fromName, mine) {
+    const base = reached(RANK[fork.from]);
+    const next = reached(nextRank(fork));
+    return vis([{ key: 'went', label: `더 나아감 ${next}명` }, { key: 'stopped', label: `${fromName}에서 멈춤 ${base - next}명` },
+      { key: 'earlier', label: `그 전에 멈춤 ${A - base}명` }], mine,
+    (p) => (RANK[p.education] >= nextRank(fork) ? 'went' : RANK[p.education] >= RANK[fork.from] ? 'stopped' : 'earlier'));
+  }
+
+  // ---------- 결혼 ----------
+  const everMarried = count((p) => p.marital !== 'never');
+  if (age >= 20) {
+    const pick = yield {
+      key: 'fork-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 20 / age,
+      lines: ['어른이 되었습니다.', '결혼하고 싶나요?'],
+      events: eventsIn(20, 34),
+      choice: { options: [{ key: 'yes', label: '결혼하고 싶다' }, { key: 'no', label: '혼자 살겠다' }] },
+    };
+    const ok = pick === 'yes' && rand() < everMarried / A;
+    if (ok) {
+      const m = cohort.bySex[sex].marital;
+      my.marital = pickWeighted({ married: m.married, widowed: m.widowed, divorced: m.divorced }, rand);
+      my.children = pickWeighted(cohort.children.pct, rand);
+    }
+    const line = ok ? '당신은 결혼했습니다.'
+      : pick === 'yes' ? (final ? '당신은 결혼을 바랐지만, 인연이 닿지 않았습니다.' : '당신은 결혼을 바라지만, 아직 인연이 닿지 않았습니다.')
+        : (final ? '당신은 결혼하지 않고 살기로 했습니다.' : '당신은 아직 결혼하지 않았습니다.');
+    yield {
+      key: 'result-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 25 / age,
+      lines: [line], events: [],
+      stat: `동갑 ${A}명 중 ${everMarried}명이 ${final ? '결혼을 했습니다' : '지금까지 결혼을 했습니다'}.`,
+      vis: vis([{ key: 'married', label: `결혼함 ${everMarried}명` }, { key: 'never', label: `결혼하지 않음 ${A - everMarried}명` }],
+        my.marital === 'never' ? 'never' : 'married', (p) => (p.marital === 'never' ? 'never' : 'married')),
+    };
+  }
+
+  // ---------- 아이 ----------
+  if (my.marital !== 'never') {
+    const k = my.children;
+    const marriedPeople = alive.filter((p) => p.marital !== 'never');
+    const kidCount = (key) => marriedPeople.filter((p) => p.children === key).length;
+    const label = (key) => (key === '0' ? '아이 없음' : `아이 ${KID_WORD[key]}`);
+    const a = Math.min(35, age);
+    yield {
+      key: 'children', heading: age >= 35 ? '35살 이후' : `${age}살까지`, years: age >= 35 ? `${Y + 35}년부터` : `${NOW_YEAR}년까지`, progress: a / age,
+      lines: [k === '0' ? '아이는 없었습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 낳아 길렀습니다.`],
+      events: eventsIn(35, 59),
+      stat: `결혼한 동갑 ${marriedPeople.length}명 중 ${kidCount(k)}명이 ${k === '0' ? '아이가 없습니다' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다`}.`
+        + (cohort.children.incomplete ? ' 아직 아이를 낳을 수 있는 나이라 이 숫자는 앞으로 바뀝니다.' : ''),
+      vis: vis([...['0', '1', '2', '3', '4+'].map((key) => ({ key, label: `${label(key)} ${kidCount(key)}명` })),
+        { key: 'single', label: `결혼하지 않음 ${A - marriedPeople.length}명` }],
+      k, (p) => (p.marital === 'never' ? 'single' : p.children)),
+    };
+  } else if (age >= 35) {
+    yield { key: 'middle', heading: '35살 이후', years: `${Y + 35}년부터`, progress: 35 / age, lines: ['당신은 이런 시대를 지나왔습니다.'], events: eventsIn(35, 59), stat: '' };
+  }
+
+  if (age >= 60) {
+    yield { key: 'old', heading: '60살 이후', years: `${Y + 60}년부터`, progress: 60 / age, lines: ['당신은 이런 시대를 지나왔습니다.'], events: eventsIn(60, 200), stat: '' };
+  }
+
+  // ---------- 지금 ----------
+  const m = (k) => count((p) => p.marital === k);
+  const nowLine = {
+    married: '지금 당신 곁에는 배우자가 있습니다.',
+    widowed: '당신은 배우자를 먼저 떠나보냈습니다.',
+    divorced: '당신은 이혼했고, 지금은 배우자가 없습니다.',
+    never: final ? '당신은 결혼하지 않은 채 자신의 삶을 꾸려 왔습니다.' : '당신의 이야기는 아직 쓰이는 중입니다.',
+  }[my.marital];
+  yield {
+    key: 'now', heading: `${age}살`, years: `${NOW_YEAR}년, 지금`, progress: 1,
+    lines: [nowLine], events: [],
+    stat: `당신은 그해 태어난 1,000명 중 지금 한국에 사는 ${A}명 가운데 한 명입니다.`,
+    vis: vis([{ key: 'married', label: `배우자와 함께 ${m('married')}명` }, { key: 'widowed', label: `사별 ${m('widowed')}명` },
+      { key: 'divorced', label: `이혼 ${m('divorced')}명` }, { key: 'never', label: `결혼하지 않음 ${m('never')}명` }],
+    my.marital, (p) => p.marital),
+  };
+
+  return { summary: summarize(Y, my, final), my };
+}
+
+function summarize(Y, my, final) {
+  const parts = [`${Y}년에 태어난 나는`];
+  if (my.education === 'none') parts.push('학교에 다니지 못했고,');
+  else {
+    const name = schoolName(my.education, Y);
+    parts.push(my.status === 'enrolled' ? `${name}에 다니고 있고,` : my.status === 'dropped' ? `${josa(name, '을', '를')} 다니다 그만두었고,` : `${name}까지 다녔고,`);
+  }
+  if (my.marital === 'never') parts.push(final ? '결혼하지 않았다.' : '아직 결혼하지 않았다.');
+  else parts.push(my.children === '0' ? '결혼했고 아이는 없다.' : `결혼해 아이 ${josa(KID_WORD[my.children], '을', '를')} 길렀다.`);
+  return parts.join(' ');
+}
+
+// 정해진 전략으로 끝까지 살아 본다 (테스트용)
+export function playThrough(args, choose) {
+  const { steps } = startLife(args);
+  const seen = [];
+  let res = steps.next();
+  while (!res.done) {
+    seen.push(res.value);
+    res = steps.next(res.value.choice ? choose(res.value) : undefined);
+  }
+  return { scenes: seen, ...res.value };
+}

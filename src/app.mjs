@@ -1,9 +1,10 @@
 import { startLife } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
 
-const [cohorts, events] = await Promise.all([
+const [cohorts, events, finance] = await Promise.all([
   fetch('data/cohorts.json').then((r) => r.json()),
   fetch('data/events.json').then((r) => r.json()),
+  fetch('data/finance.json').then((r) => r.json()),
 ]);
 
 const $ = (id) => document.getElementById(id);
@@ -41,7 +42,7 @@ paintSex();
 
 function live() {
   const sex = state.sex === 'random' ? (Math.random() < 0.5 ? 'female' : 'male') : state.sex;
-  state.life = startLife({ cohort: cohorts[state.year], birthYear: state.year, sex, events, rand: Math.random });
+  state.life = startLife({ cohort: cohorts[state.year], birthYear: state.year, sex, events, finance, rand: Math.random });
   history.replaceState(null, '', `?y=${state.year}&s=${state.sex}`);
   show('life'); // 화면이 보여야 무리 크기를 잴 수 있다
   crowd.reset(state.life.people.length);

@@ -2,13 +2,14 @@
 // 인구총조사 기준일은 2025-11-01 이므로, 만 a세 ≈ (2025 - a)년생으로 본다 (약 10/12가 일치).
 import { readFile, writeFile } from 'node:fs/promises';
 import { REGION_NAME } from '../src/regions.mjs';
+import { ipf } from './ipf.mjs';
 
 const CENSUS_YEAR = 2025;
 const FIRST = 1950;
 const LAST = 2000;
 const load = async (f) => JSON.parse(await readFile(`data/raw/${f}`, 'utf8'));
-// KOSIS는 해당 없는 칸을 '-'로 준다 (예: 시군구가 하나뿐인 세종의 '같은 시도 다른 시군구')
-const num = (dt) => (dt === '-' ? 0 : +dt);
+// KOSIS는 해당 없는 칸을 '-'로, 인원이 적어 비밀 보호한 칸을 'X'로 준다. 둘 다 0으로 읽는다.
+const num = (dt) => (dt === '-' || dt === 'X' ? 0 : +dt);
 
 // 1) 출생아 수: 1970년부터는 통계청 공식치, 그 이전은 UN 추정치
 const births = {};
@@ -110,6 +111,184 @@ const housing = (age) => {
   return { own: v('T20') / t, jeonse: v('T30') / t, monthly: (v('T40') + v('T50') + v('T60')) / t, free: v('T70') / t };
 };
 
+
+// ======================================================================
+// 학력별 조건부 비율 (연쇄 효과)
+// 결혼·고향은 나이×학력을 직접 교차한 표를 쓰고,
+// 일·자녀·내 집은 나이별 표와 학력별 표를 IPF로 합성해 '같은 나이 안에서의 학력 차이'를 추정한다.
+// ======================================================================
+const LEVELS = ['none', 'elementary', 'middle', 'high', 'college', 'university', 'master', 'doctor'];
+const PM_ITEM = { none: 'T90', elementary: 'T20', middle: 'T30', high: 'T40', college: 'T50', university: 'T60', master: 'T70', doctor: 'T80' };
+const PB_X = { none: '7', elementary: '1', middle: '2', high: '3', college: '4', university: '5', master: '6', doctor: '6' }; // 출생지·자녀 표
+const PC_X = { none: '8', elementary: '1', middle: '2', high: '3', college: '4', university: '5', master: '6', doctor: '7' }; // 경제활동 표
+const HH_EDU = { none: '초등학교 졸업', elementary: '초등학교 졸업', middle: '중학교 졸업', high: '고등학교 졸업',
+  college: '대학졸업 이상', university: '대학졸업 이상', master: '대학졸업 이상', doctor: '대학졸업 이상' }; // 가계금융 4구간
+const SURVEY_EDU = { none: 'T30', elementary: 'T30', middle: 'T30', high: 'T31', college: 'T32', university: 'T32', master: 'T32', doctor: 'T32' }; // 고용조사 3구간
+const MIN_N = 30; // 이보다 인원이 적은 칸은 학력 구분 없이 전체 비율을 쓴다
+
+const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+const normalize = (o) => { const t = total(o); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v / t])); };
+const sharesOr = (counts, fallback) => (total(counts) >= MIN_N ? normalize(counts) : fallback);
+const lowerAge = (label) => +/(\d+)/.exec(label)[1];
+const bandsOf = (rows, field) => [...new Set(rows.map((r) => r[field]))].filter((l) => /\d/.test(l) && !/미만/.test(l));
+
+// 각세 인구 (85세 이상 포함): popAge[성별][나이][학력항목]
+const popAge = { 0: {}, 1: {}, 2: {} };
+for (const r of (await load('kosis_education.json')).rows) {
+  const m = /^(\d+)세/.exec(r.C3_NM);
+  if (m) (popAge[r.C2][+m[1]] ??= {})[r.ITM_ID] = num(r.DT);
+}
+const popBand = (sexCode, label, items) => Object.entries(popAge[sexCode])
+  .filter(([a]) => inBand(label, +a)).reduce((acc, [, v]) => acc + items.reduce((x, id) => x + (v[id] ?? 0), 0), 0);
+
+
+// 학력별 비율을 그 출생연도의 전체 비율에 맞춘다 (2차원 IPF).
+// 학력별 표는 5세 구간이라 1세 단위 전체 통계와 조금 어긋나기 때문이다. 학력 간 차이(비율의 비)는 유지된다.
+// byEdu[학력] = { 결과: 비율 }, weights[학력] = 그 학력의 인구 비율, marginal = { 결과: 전체 비율 }
+const calibrate = (byEdu, weights, marginal) => {
+  const out = Object.fromEntries(Object.entries(byEdu).map(([l, p]) => [l, { ...p }]));
+  for (let it = 0; it < 50; it++) {
+    for (const k of Object.keys(marginal)) {
+      const cur = Object.entries(out).reduce((a, [l, p]) => a + (weights[l] ?? 0) * p[k], 0);
+      if (cur > 0) for (const p of Object.values(out)) p[k] *= marginal[k] / cur;
+    }
+    for (const p of Object.values(out)) { const t = total(p); if (t > 0) for (const k of Object.keys(p)) p[k] /= t; }
+  }
+  return out;
+};
+
+// 1) 결혼·이혼·미혼 × 학력 (직접 교차)
+const emRows = (await load('kosis_edu_marital.json')).rows;
+const emIndex = new Map(emRows.map((r) => [`${r.C2}|${r.C3_NM}|${r.C4}|${r.ITM_ID}`, num(r.DT)]));
+const emBands = bandsOf(emRows, 'C3_NM');
+const maritalByEdu = (sexCode, age, fallback) => {
+  const band = emBands.find((l) => inBand(l, age));
+  const v = (level, c) => emIndex.get(`${sexCode}|${band}|${c}|${PM_ITEM[level]}`) ?? 0;
+  return Object.fromEntries(LEVELS.map((l) => [l, sharesOr({ never: v(l, '1'), married: v(l, '2'), widowed: v(l, '3'), divorced: v(l, '4') }, fallback)]));
+};
+
+// 2) 사는 시도 × 출생지 유형 × 학력 (직접 교차, 남녀 합이 '계')
+const epIndex = new Map();
+for (const r of (await load('kosis_edu_place.json')).rows) {
+  const key = `${r.C1}|${r.C2}|${r.C3_NM}|${r.C4}|${r.ITM_ID}`;
+  epIndex.set(key, num(r.DT));
+}
+const epBands = [...new Set([...epIndex.keys()].map((k) => k.split('|')[2]))].filter((l) => /\d/.test(l));
+const placeByEdu = (sexCode, age, fallback) => {
+  const band = epBands.find((l) => inBand(l, age));
+  const sexes = sexCode === 0 ? ['1', '2'] : [String(sexCode)];
+  const v = (region, x, id) => sexes.reduce((a, sx) => a + (epIndex.get(`${region}|${sx}|${band}|${x}|${id}`) ?? 0), 0);
+  return Object.fromEntries(LEVELS.map((l) => {
+    const counts = {};
+    for (const code of Object.keys(REGION_NAME)) {
+      const x = PB_X[l];
+      counts[`${code}|home`] = v(code, x, 'T10') + v(code, x, 'T20');
+      counts[`${code}|province`] = v(code, x, 'T31');
+      counts[`${code}|away`] = v(code, x, 'T32');
+      counts[`${code}|abroad`] = v(code, x, 'T40');
+    }
+    // 용량을 줄이려고 학력별로는 출생지 유형 비율만 남긴다. 어느 시도에 사는지는 출생연도 전체의 '유형별 시도 비율'로 정한다.
+    const types = { home: 0, province: 0, away: 0, abroad: 0 };
+    for (const [k, v] of Object.entries(counts)) types[k.split('|')[1]] += v;
+    return [l, total(types) >= MIN_N ? normalize(types) : fallback];
+  }));
+};
+
+// 3) 일하는 비율 × 학력 (IPF: 나이×학력 인구, 나이별 경제활동, 학력별 경제활동)
+const ewRows = (await load('kosis_edu_work.json')).rows;
+const workBands = bandsOf(workRows, 'C3_NM');
+const workCond = {};
+for (const sexCode of [0, 1, 2]) {
+  const pop = workBands.map((band) => LEVELS.map((l) => popBand(sexCode, band, [PM_ITEM[l]])));
+  const wv = (band, id) => num(workRows.find((r) => r.C2 === String(sexCode) && r.C3_NM === band && r.ITM_ID === id).DT);
+  const byAgeW = workBands.map((band) => [wv(band, 'T10'), wv(band, 'T20')]);
+  const ev = (x, id) => num(ewRows.find((r) => r.C2 === String(sexCode) && r.C3 === x && r.ITM_ID === id).DT);
+  const byEduW = LEVELS.map((l) => [ev(PC_X[l], 'T10'), ev(PC_X[l], 'T20')]);
+  workCond[sexCode] = ipf(pop, byAgeW, byEduW);
+}
+const workRateByEdu = (sexCode, age) => {
+  const a = workBands.findIndex((l) => inBand(l, age));
+  return Object.fromEntries(LEVELS.map((l, e) => [l, workCond[sexCode][a][e][0]]));
+};
+
+// 4) 직업 × 학력: 나이별 직업 비율 × (학력 3구간별 직업 비율 / 전체 직업 비율). 고용조사는 성별 구분이 없다.
+const oeRows = (await load('kosis_occ_edu.json')).rows;
+const OCC_SURVEY = { manager: '1', professional: '2', clerk: '3', service: '4', sales: '5', farming: '6', craft: '7', machine: '8', labor: '9' };
+const oe = (code, id) => num(oeRows.find((r) => r.C1 === code && r.ITM_ID === id)?.DT ?? '-');
+const occRatio = (occ, eduItem) => {
+  const code = OCC_SURVEY[occ];
+  if (!code) return 1; // '기타'는 고용조사에 없어 보정하지 않음
+  return (oe(code, eduItem) / oe('0', eduItem)) / (oe(code, 'T00') / oe('0', 'T00'));
+};
+const occupationsByEdu = (base) => Object.fromEntries(LEVELS.map((l) => [l,
+  normalize(Object.fromEntries(Object.entries(base).map(([occ, p]) => [occ, p * occRatio(occ, SURVEY_EDU[l])])))]));
+
+// 5) 자녀 수 × 학력 (IPF: 나이×학력 기혼여성, 나이별 자녀 수, 학력별 자녀 수)
+const ecRows = (await load('kosis_edu_children.json')).rows;
+const childBands = bandsOf(childRows, 'C2_NM');
+const childX = ['7', '1', '2', '3', '4', '5', '6']; // 받지 않음, 초, 중, 고, 전문대, 대학교, 대학원 이상
+const KIDS = ['T02', 'T03', 'T04', 'T05', 'T06'];
+const childCond = (() => {
+  const pop = childBands.map((band) => childX.map((x) => {
+    const levels = LEVELS.filter((l) => PB_X[l] === x);
+    return emBands.filter((pb) => inBand(band, lowerAge(pb)))
+      .reduce((acc, pb) => acc + levels.reduce((s2, l) => s2 + ['2', '3', '4'].reduce((s3, c) => s3 + (emIndex.get(`2|${pb}|${c}|${PM_ITEM[l]}`) ?? 0), 0), 0), 0);
+  }));
+  const byAgeC = childBands.map((band) => KIDS.map((id) => num(childRows.find((r) => r.C2_NM === band && r.ITM_ID === id).DT)));
+  const byEduC = childX.map((x) => KIDS.map((id) => num(ecRows.find((r) => r.C2 === x && r.ITM_ID === id).DT)));
+  return ipf(pop, byAgeC, byEduC);
+})();
+const childrenByEdu = (age) => {
+  const a = childBands.findIndex((l) => inBand(l, age));
+  return Object.fromEntries(LEVELS.map((l) => {
+    const p = childCond[a][childX.indexOf(PB_X[l])];
+    return [l, { 0: p[0], 1: p[1], 2: p[2], 3: p[3], '4+': p[4] }];
+  }));
+};
+
+// 6) 내 집 × 학력 (IPF: 나이×학력 인구를 가구주 분포의 근사로, 나이별 자가, 학력별 자가[가계금융])
+const hhEduRows = (await load('kosis_hh_edu.json')).rows;
+const hhv = (rows, bField, b, c, item) => num(rows.find((r) => r[bField] === b && r.C3 === c && r.ITM_ID === item)?.DT ?? '-');
+const HH_GROUPS = ['초등학교 졸업', '중학교 졸업', '고등학교 졸업', '대학졸업 이상'];
+const houseBands = bandsOf(houseRows, 'C2_NM');
+const houseCond = (() => {
+  const pop = houseBands.map((band) => HH_GROUPS.map((g) => popBand(0, band, LEVELS.filter((l) => HH_EDU[l] === g).map((l) => PM_ITEM[l]))));
+  const byAgeH = houseBands.map((band) => {
+    const v = (id) => num(houseRows.find((r) => r.C2_NM === band && r.ITM_ID === id).DT);
+    return [v('T20'), v('T10') - v('T20')];
+  });
+  const byEduH = HH_GROUPS.map((g) => {
+    const share = hhv(hhEduRows, 'C2_NM', g, 'C01', 'T01');
+    const own = hhv(hhEduRows, 'C2_NM', g, 'C05020101', 'T04') / 100;
+    return [share * own, share * (1 - own)];
+  });
+  return ipf(pop, byAgeH, byEduH);
+})();
+const housingByEdu = (age) => {
+  const base = housing(age);
+  if (!base) return null;
+  const a = houseBands.findIndex((l) => inBand(l, age));
+  const rest = base.jeonse + base.monthly + base.free;
+  return Object.fromEntries(LEVELS.map((l) => {
+    const own = houseCond[a][HH_GROUPS.indexOf(HH_EDU[l])][0];
+    return [l, { own, jeonse: (1 - own) * base.jeonse / rest, monthly: (1 - own) * base.monthly / rest, free: (1 - own) * base.free / rest }];
+  }));
+};
+
+// 7) 살림(소득·자산·부채): 가구 단위 평균, 출생연도와 무관하므로 따로 저장한다
+const hhAgeRows = (await load('kosis_hh_age.json')).rows;
+const money = (rows, field, b) => ({
+  income: hhv(rows, field, b, 'C04', 'T01'), assets: hhv(rows, field, b, 'C05', 'T01'),
+  debt: hhv(rows, field, b, 'C06', 'T01'), netWorth: hhv(rows, field, b, 'C08', 'T01'), ownRate: hhv(rows, field, b, 'C05020101', 'T04') / 100,
+});
+const finance = {
+  unit: '만원', source: '가계금융복지조사 2026, 가구 평균, 소득은 2025년 기준',
+  byEdu: Object.fromEntries(HH_GROUPS.map((g) => [g, money(hhEduRows, 'C2_NM', g)])),
+  byAge: Object.fromEntries(['29세 이하', '30~39세', '40~49세', '50~59세', '60세 이상'].map((g) => [g, money(hhAgeRows, 'C2_NM', g)])),
+  eduGroup: HH_EDU,
+};
+await writeFile('data/finance.json', JSON.stringify(finance, null, 1));
+
 // 생존 비율: 출생신고 지연 등으로 서류상 출생연도가 1~2년씩 어긋나므로
 // 앞뒤 2년(5년 창)의 생존자 합 ÷ 출생아 합으로 매끈하게 만든다. 범위 끝에서는 창이 잘린다.
 const aliveAt = (y) => edu[0][CENSUS_YEAR - y].T10;
@@ -133,15 +312,41 @@ for (let y = FIRST; y <= LAST; y++) {
     alive2025: aliveAt(y), // 2025년 국내 거주 내국인
     aliveRatio: smoothRatio(y),
     aliveRatioRaw: aliveAt(y) / births[y].count,
-    bySex: Object.fromEntries(Object.entries(SEX).map(([name, code]) => [name, {
-      education: education(edu[code][age]),
-      marital: marital(mar[code][age], age),
-      place: place(code, age),
-      work: work(code, age),
-    }])),
+    bySex: Object.fromEntries(Object.entries(SEX).map(([name, code]) => {
+      const m = marital(mar[code][age], age);
+      const pl = place(code, age);
+      const w = work(code, age);
+      const rates = workRateByEdu(code, age);
+      const occs = occupationsByEdu(w.occupations);
+      const mBy = maritalByEdu(code, age, { never: m.never, married: m.married, widowed: m.widowed, divorced: m.divorced });
+      const plTypes = { home: 0, province: 0, away: 0, abroad: 0 };
+      for (const cell of Object.values(pl)) for (const [k, v] of Object.entries(cell)) plTypes[k] += v;
+      const pBy = placeByEdu(code, age, plTypes);
+      const eduShares = education(edu[code][age]);
+      const weights = Object.fromEntries(LEVELS.map((l) => [l, eduShares[l].total]));
+      // 학력별 비율을 이 나이의 전체 비율에 맞춘다
+      const mCal = calibrate(mBy, weights, { never: m.never, married: m.married, widowed: m.widowed, divorced: m.divorced });
+      const pCal = calibrate(pBy, weights, plTypes);
+      const wCal = calibrate(Object.fromEntries(LEVELS.map((l) => [l, { yes: rates[l], no: 1 - rates[l] }])), weights,
+        { yes: w.working, no: 1 - w.working });
+      return [name, {
+        education: eduShares,
+        marital: m, place: pl, work: w,
+        // 학력별 조건부 비율: byEdu[학력] = { marital, birthplace(출생지 유형 비율), work: { working, occupations } }
+        byEdu: Object.fromEntries(LEVELS.map((l) => [l, {
+          marital: mCal[l], birthplace: pCal[l], work: { working: wCal[l].yes, occupations: occs[l] },
+        }])),
+      }];
+    })),
     children: children(age), // 기혼여성 기준
     housing: housing(age), // 가구주 기준, 35세 미만은 null
   };
+  // 자녀·집도 전체 비율에 맞춘다 (가중치: 남녀 합 학력 분포)
+  const allEdu = cohorts[y].bySex.all.education;
+  const weights = Object.fromEntries(LEVELS.map((l) => [l, allEdu[l].total]));
+  cohorts[y].childrenByEdu = calibrate(childrenByEdu(age), weights, cohorts[y].children.pct);
+  const hBy = housingByEdu(age);
+  cohorts[y].housingByEdu = hBy && calibrate(hBy, weights, cohorts[y].housing);
 }
 
 // 완료 기준: 51개 연도 × 5개 지표가 모두 숫자로 채워짐
@@ -156,12 +361,21 @@ for (const [y, c] of Object.entries(cohorts)) {
     for (const [code, cell] of Object.entries(s.place)) for (const [k, v] of Object.entries(cell)) vals[`${sx}.place.${code}.${k}`] = v;
   }
   for (const [k, v] of Object.entries(c.housing ?? {})) vals[`housing.${k}`] = v;
+  for (const [sx, s] of Object.entries(c.bySex)) for (const [l, b] of Object.entries(s.byEdu)) {
+    for (const [k, v] of Object.entries(b.marital)) vals[`${sx}.byEdu.${l}.marital.${k}`] = v;
+    vals[`${sx}.byEdu.${l}.working`] = b.work.working;
+    for (const [k, v] of Object.entries(b.work.occupations)) vals[`${sx}.byEdu.${l}.occ.${k}`] = v;
+    for (const [k, v] of Object.entries(b.birthplace)) vals[`${sx}.byEdu.${l}.birthplace.${k}`] = v;
+  }
+  for (const [l, pct] of Object.entries(c.childrenByEdu)) for (const [k, v] of Object.entries(pct)) vals[`childrenByEdu.${l}.${k}`] = v;
+  for (const [l, h] of Object.entries(c.housingByEdu ?? {})) for (const [k, v] of Object.entries(h)) vals[`housingByEdu.${l}.${k}`] = v;
   const bad = Object.entries(vals).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k);
   if (bad.length) missing.push(`${y}(${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ' 외' : ''})`);
 }
 if (missing.length) throw new Error(`비어 있는 연도: ${missing.join(', ')}`);
 
-await writeFile('data/cohorts.json', JSON.stringify(cohorts, null, 1));
+const round = (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(5) : v);
+await writeFile('data/cohorts.json', JSON.stringify(cohorts, round));
 console.log(`저장: data/cohorts.json (${Object.keys(cohorts).length}개 연도, 빈 값 없음)\n`);
 
 const per1000 = (x) => `${Math.round(x * 1000)}명`;

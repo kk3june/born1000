@@ -29,6 +29,22 @@ const TABLES = [
     note: '성별/연령(5세)별 직업(대분류) 취업인구 (2025 인구총조사)' },
   { name: 'housing', tblId: 'DT_1PE2510', itmId: 'ALL', objL: ['00', 'ALL'], start: '2025', end: '2025',
     note: '가구주 연령(5세)별 점유형태 (2025 인구총조사, 일반가구)' },
+
+  // ----- 학력과 다른 지표의 교차표 (연쇄 효과용) -----
+  { name: 'edu_marital', tblId: 'DT_1PM2503', itmId: 'T10+T20+T30+T40+T50+T60+T70+T80+T90', objL: ['00', '0+1+2', 'ALL', 'ALL'],
+    start: '2025', end: '2025', note: '성별/연령(5세)별/혼인상태별 교육정도 (2025 인구총조사, 15세 이상)' },
+  { name: 'edu_place', tblId: 'DT_1PB2503', itmId: 'ALL', objL: [SIDO, '1+2', 'ALL', 'ALL'], start: '2025', end: '2025',
+    note: '현 거주 시도/성별/연령(5세)/교육정도별 출생지 유형 (2025 인구총조사, 6세 이상)' },
+  { name: 'edu_children', tblId: 'DT_1PF2502', itmId: 'ALL', objL: ['00', 'ALL'], start: '2025', end: '2025',
+    note: '교육정도별 출생자녀수별 기혼여성 (2025 인구총조사, 나이 구분 없음)' },
+  { name: 'edu_work', tblId: 'DT_1PC2504', itmId: 'ALL', objL: ['00', '0+1+2', 'ALL'], start: '2025', end: '2025',
+    note: '성별/교육정도별 경제활동상태 (2025 인구총조사, 나이 구분 없음)' },
+  { name: 'occ_edu', tblId: 'DT_1ES3B28J', itmId: 'T00+T30+T31+T32', objL: ['0+1+2+3+4+5+6+7+8+9'], start: '202601', end: '202601', prdSe: 'H',
+    note: '직업(대분류)별 교육정도별 취업자 (지역별고용조사 2026년 상반기, 천 명, 성별 구분 없음)' },
+  { name: 'hh_edu', tblId: 'DT_1HDAAA08', itmId: 'ALL', objL: ['A0100', 'ALL', 'ALL'], start: '2026', end: '2026', prdSe: 'Y',
+    note: '가구주 교육정도별 자산·부채·소득 (가계금융복지조사 2026, 소득은 전년도)' },
+  { name: 'hh_age', tblId: 'DT_1HDAAA06', itmId: 'ALL', objL: ['A0100', 'ALL', 'ALL'], start: '2026', end: '2026', prdSe: 'Y',
+    note: '가구주 연령(10세)별 자산·부채·소득 (가계금융복지조사 2026, 소득은 전년도)' },
 ];
 
 for (const t of TABLES) {

@@ -6,6 +6,7 @@ import { playThrough } from '../src/life.mjs';
 
 const cohorts = JSON.parse(readFileSync(new URL('../data/cohorts.json', import.meta.url)));
 const events = JSON.parse(readFileSync(new URL('../data/events.json', import.meta.url)));
+const finance = JSON.parse(readFileSync(new URL('../data/finance.json', import.meta.url)));
 
 function seeded(seed) {
   let s = seed;
@@ -26,7 +27,7 @@ test('모든 연도·성별, 아무렇게나 골라도 문장에 빈 값이 없�
   for (const year of Object.keys(cohorts)) {
     for (const sex of ['male', 'female']) {
       for (let i = 0; i < 40; i++) {
-        const life = playThrough({ cohort: cohorts[year], birthYear: +year, sex, events, rand }, randomly(rand));
+        const life = playThrough({ cohort: cohorts[year], birthYear: +year, sex, events, finance, rand }, randomly(rand));
         const text = textOf(life);
         assert.doesNotMatch(text, /undefined|NaN|null/, `${year} ${sex}\n${text}`);
         assert.equal(life.scenes.at(-1).key, 'now');
@@ -46,7 +47,7 @@ test('늘 "간다"를 고르면 학력·결혼 분포가 통계와 ±2%p 이내�
     const expect = (pred) => alive.filter(pred).length / alive.length;
     const rand = seeded(year);
     const N = 8000;
-    const runs = Array.from({ length: N }, () => playThrough({ cohort, birthYear: year, sex, events, rand }, always).my);
+    const runs = Array.from({ length: N }, () => playThrough({ cohort, birthYear: year, sex, events, finance, rand }, always).my);
     const got = (pred) => runs.filter(pred).length / N;
     for (const rank of [1, 2, 3, 5]) {
       const e = expect((p) => RANK[p.education] >= rank);
@@ -68,19 +69,35 @@ test('늘 "간다"를 고르면 학력·결혼 분포가 통계와 ±2%p 이내�
 
 test('"여기까지"를 고르면 그 단계에서 멈춘다', () => {
   const stop = (s) => (s.choice.options.some((o) => o.key === 'stop') ? 'stop' : 'no');
-  const life = playThrough({ cohort: cohorts[1980], birthYear: 1980, sex: 'male', events, rand: seeded(2) }, stop);
+  const life = playThrough({ cohort: cohorts[1980], birthYear: 1980, sex: 'male', events, finance, rand: seeded(2) }, stop);
   assert.ok(['none', 'elementary'].includes(life.my.education));
   assert.equal(life.my.marital, 'never');
 });
 
 test('나이가 닿지 않은 갈림길은 나오지 않는다', () => {
-  const life = playThrough({ cohort: cohorts[2000], birthYear: 2000, sex: 'female', events, rand: seeded(9) }, always);
+  const life = playThrough({ cohort: cohorts[2000], birthYear: 2000, sex: 'female', events, finance, rand: seeded(9) }, always);
   for (const s of life.scenes) assert.ok(!s.key.startsWith('fork-') || s.key === 'fork-marriage' || +s.heading.replace('살', '') <= 25);
   assert.ok(!life.scenes.some((s) => s.key === 'old'));
 });
 
+test('학력이 다르면 이후 인생의 확률이 달라진다 (연쇄 효과)', () => {
+  // 1960년생 남성: 국민학교에서 멈춘 사람과 대학교에 간 사람을 각각 4,000번 살려 본다
+  const run = (strategy) => {
+    const rand = seeded(17);
+    return Array.from({ length: 4000 }, () => playThrough({ cohort: cohorts[1960], birthYear: 1960, sex: 'male', events, finance, rand }, strategy).my);
+  };
+  const stopEarly = (s) => (s.choice.options.some((o) => o.key === 'stop') ? 'stop' : s.choice.options[0].key);
+  const low = run(stopEarly).filter((m) => m.education === 'elementary');
+  const high = run(always).filter((m) => m.education === 'university');
+  const rate = (list, pred) => list.filter(pred).length / list.length;
+  assert.ok(low.length > 500 && high.length > 300);
+  assert.ok(rate(low, (m) => m.housing === 'own') < rate(high, (m) => m.housing === 'own') - 0.2, '내 집');
+  assert.ok(rate(low, (m) => m.marital === 'divorced') > rate(high, (m) => m.marital === 'divorced'), '이혼');
+  assert.ok(rate(low, (m) => m.work === 'professional') < rate(high, (m) => m.work === 'professional'), '전문직');
+});
+
 test('1996년 이후 입학하면 초등학교, 그 전은 국민학교', () => {
-  const t = (y) => textOf(playThrough({ cohort: cohorts[y], birthYear: y, sex: 'female', events, rand: seeded(1) }, always));
+  const t = (y) => textOf(playThrough({ cohort: cohorts[y], birthYear: y, sex: 'female', events, finance, rand: seeded(1) }, always));
   assert.match(t(1960), /국민학교/);
   assert.doesNotMatch(t(1995), /국민학교/);
 });

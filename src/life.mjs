@@ -83,6 +83,22 @@ export function money(manwon) {
   return cheon ? `${eok}억 ${cheon}천만 원` : `${eok}억 원`;
 }
 
+// 원 단위 금액: 29000 → '2만 9천 원', 481000 → '48만 원', 2449000 → '245만 원'
+export function won(amount) {
+  if (amount >= 1e8) return money(amount / 1e4);
+  if (amount >= 1e5) return `${Math.round(amount / 1e4).toLocaleString('ko-KR')}만 원`;
+  if (amount >= 1e4) {
+    let man = Math.floor(amount / 1e4);
+    let cheon = Math.round((amount % 1e4) / 1e3);
+    if (cheon === 10) { man += 1; cheon = 0; }
+    return cheon ? `${man}만 ${cheon}천 원` : `${man}만 원`;
+  }
+  return `${Math.round(amount / 1e3)}천 원`;
+}
+
+const PAY_WHO = { 중졸이하: '중학교 이하를 졸업한', 고졸: '고등학교를 졸업한', 전문대졸: '전문대를 졸업한', 대졸이상: '대학을 졸업한' };
+const PAY_SHORT = { 중졸이하: '중졸 이하', 고졸: '고졸', 전문대졸: '전문대졸', 대졸이상: '대졸 이상' };
+
 const FINANCE_AGE = (age) => (age <= 29 ? '29세 이하' : age <= 39 ? '30~39세' : age <= 49 ? '40~49세' : age <= 59 ? '50~59세' : '60세 이상');
 const FINANCE_EDU_LINE = {
   '초등학교 졸업': '가구주가 초등학교 이하를 졸업한 집',
@@ -98,12 +114,14 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
   const count = (pred) => alive.filter(pred).length;
   const vis = makeVis(TOTAL - A);
   const reached = (rank) => count((p) => RANK[p.education] >= rank);
+  // 장면마다 나이 구간이 겹칠 수 있으므로, 이미 보여 준 사건은 다시 넣지 않는다
+  const shown = new Set();
   const eventsIn = (from, to) => events
-    .filter((e) => e.year >= Y && e.year <= NOW_YEAR && e.year - Y >= from && e.year - Y <= Math.min(to, age))
-    .map((e) => ({ age: e.year - Y, title: e.title, detail: e.detail }));
+    .filter((e) => !shown.has(e) && e.year >= Y && e.year <= NOW_YEAR && e.year - Y >= from && e.year - Y <= Math.min(to, age))
+    .map((e) => { shown.add(e); return { age: e.year - Y, title: e.title, detail: e.detail }; });
   const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age });
 
-  const my = { education: 'none', status: 'graduated', marital: 'never', children: '0', region: null, birthplace: 'home', work: 'none', housing: null };
+  const my = { siblings: '0', education: 'none', status: 'graduated', marital: 'never', children: '0', region: null, birthplace: 'home', work: 'none', housing: null };
   const { place } = cohort.bySex[sex];
   // 학교를 마친 뒤의 확률은 모두 '내 학력의 동갑' 비율을 쓴다 (연쇄 효과)
   const mine = () => cohort.bySex[sex].byEdu[my.education];
@@ -121,7 +139,12 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
   let homeDone = false;
   function* homeFork() {
     homeDone = true;
-    const bp = mine().birthplace;
+    // 20살의 대학생은 나중에 대학원에 갈 수도 있으므로, 대학교·대학원 동갑의 비율을 인원수대로 섞는다
+    const later = my.education === 'university' ? ['university', 'master', 'doctor'] : [my.education];
+    const edu = cohort.bySex[sex].education;
+    const wsum = later.reduce((a, l) => a + edu[l].total, 0);
+    const bp = { home: 0, province: 0, away: 0 };
+    for (const l of later) for (const k of Object.keys(bp)) bp[k] += (edu[l].total / wsum) * cohort.bySex[sex].byEdu[l].birthplace[k];
     const pLeave = (bp.province + bp.away) / (bp.home + bp.province + bp.away);
     const pick = yield {
       key: 'fork-home', ...at(20),
@@ -160,6 +183,27 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
     stat: `그중 1,000명을 따라가 봅니다. 그 1,000명 중 ${TOTAL - A}명은 지금 이 땅에 없습니다. 당신은 지금 한국에 사는 ${A}명 중 한 명입니다.`,
     vis: vis([{ key: 'here', label: `지금 한국에 사는 ${A}명` }], 'here', () => 'here'),
   };
+
+  // ---------- 형제자매 ----------
+  my.siblings = pickWeighted(cohort.family.siblings.pct, rand);
+  {
+    const f = cohort.family;
+    const sibCount = (k) => count((p) => p.siblings === k);
+    const SIB_WORD = { 1: '한', 2: '두', 3: '세', 4: '네' };
+    const sibLabel = (k) => (k === '0' ? '외동' : k === '5+' ? '다섯 명 이상' : `${SIB_WORD[k]} 명`);
+    const line = my.siblings === '0' ? '당신은 외동으로 자랐습니다.'
+      : my.siblings === '5+' ? '당신에게는 형제자매가 다섯 명도 넘게 있었습니다.'
+        : `당신에게는 형제자매가 ${SIB_WORD[my.siblings]} 명 있었습니다.`;
+    const tfrText = (v) => (Math.round(v * 10) / 10).toString();
+    yield {
+      key: 'family', heading: `${Y}년`, years: '형제자매', progress: 0,
+      lines: [line], events: [],
+      stat: `그해 엄마들은 평균 ${tfrText(f.tfr)}명의 아이를 낳았습니다. ${NOW_YEAR}년에는 ${tfrText(f.tfrNow)}명입니다.`,
+      note: f.siblings.adjusted ? '어머니 세대 통계가 한 구간으로 묶여 있어, 형제 수는 그해 출산율에 맞춰 추정한 값입니다.' : '',
+      vis: vis(['0', '1', '2', '3', '4', '5+'].map((k) => ({ key: k, label: `${k === '0' ? '외동' : `형제 ${sibLabel(k)}`} ${sibCount(k)}명` })),
+        my.siblings, (p) => p.siblings),
+    };
+  }
 
   // ---------- 학교 ----------
   if (age >= 7) {
@@ -240,6 +284,23 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
   }
 
   if (!homeDone && age >= 20) yield* homeFork();
+
+  // ---------- 첫 월급 (25살) ----------
+  if (age >= 25) {
+    const fp = cohort.firstPay;
+    const pay = fp.bySex[sex];
+    const grade = fp.eduGroup[my.education];
+    yield {
+      key: 'first-pay', ...at(25),
+      lines: ['스물다섯 살이 되었습니다.', `그해 ${PAY_WHO[grade]} 20대 후반 근로자는 한 달에 평균 ${won(pay[grade].nominal)}을 받았습니다.`],
+      events: eventsIn(21, 25),
+      stat: `지금 돈으로 바꾸면 약 ${won(pay[grade].today)}입니다.`,
+      edu: `같은 해 20대 후반 월급: ${Object.keys(PAY_SHORT).map((g) => `${PAY_SHORT[g]} ${won(pay[g].nominal)}`).join(', ')}`,
+      note: fp.estimated
+        ? '2009년 이전은 2009년의 학력별 임금에 그해 1인당 국민소득 비율을 곱해 추정한 값입니다. 학력 간 격차는 2009년 수준으로 가정했습니다.'
+        : '출처: 고용노동부 고용형태별근로실태조사 (5인 이상 사업체, 월임금총액)',
+    };
+  }
 
   // ---------- 결혼 ----------
   const everMarried = count((p) => p.marital !== 'never');

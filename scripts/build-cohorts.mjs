@@ -289,6 +289,76 @@ const finance = {
 };
 await writeFile('data/finance.json', JSON.stringify(finance, null, 1));
 
+
+// ---------- 형제자매 ----------
+// 그해 합계출산율: 1970년부터 통계청, 그 이전은 UN 추정치
+const tfr = {};
+for (const line of (await readFile('data/raw/un_wpp_tfr_kor.csv', 'utf8')).trim().split('\n').slice(1)) {
+  const [y, v] = line.split(',');
+  tfr[y] = { value: +v, source: 'UN WPP 2024' };
+}
+const kosisTfr = (await load('kosis_tfr.json')).rows;
+for (const r of kosisTfr) tfr[r.PRD_DE] = { value: +r.DT, source: 'KOSIS 인구동향조사' };
+const TFR_NOW = +kosisTfr.find((r) => r.PRD_DE === String(CENSUS_YEAR)).DT;
+
+// 형제 수: 어머니 세대가 실제로 낳은 자녀 수(2020 인구총조사, 0~10명 이상)를 쓴다.
+// 어머니는 나를 28살에 낳았다고 본다 → 2020년 어머니 나이 = 2020 - (출생연도 - 28).
+// 아이 입장에서는 형제가 많은 집에 태어날 확률이 자녀 수에 비례하므로(자녀 k명인 집에 아이 k명), k로 가중한다.
+const MOTHER_AGE_AT_BIRTH = 28;
+const child2020 = (await load('kosis_children_2020.json')).rows;
+const KIDS_2020 = { T03: 1, T04: 2, T05: 3, T06: 4, T07: 5, T08: 6, T09: 7, T10: 8, T11: 9, T12: 10 };
+// '75세 이상'은 1945년 이전 출생 어머니가 모두 묶인 구간이라 1950~1977년생이 같은 분포가 된다.
+// 이 구간만, 분포 모양은 두고 평균이 그해 합계출산율이 되도록 지수 기울이기(p_k·e^{θk})로 맞춘다.
+const tilt = (p, targetMean) => {
+  const mean = (th) => { let z = 0; let m = 0; for (const [k, v] of Object.entries(p)) { const w = v * Math.exp(th * k); z += w; m += w * k; } return m / z; };
+  let lo = -5; let hi = 5;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (mean(mid) < targetMean) lo = mid; else hi = mid; }
+  const th = (lo + hi) / 2;
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v * Math.exp(th * k)]));
+};
+const siblings = (birthYear) => {
+  const motherAge = 2020 - (birthYear - MOTHER_AGE_AT_BIRTH);
+  const band = [...new Set(child2020.map((r) => r.C2_NM))].find((l) => inBand(l, motherAge));
+  let kids = { 0: num(child2020.find((r) => r.C2_NM === band && r.ITM_ID === 'T02').DT) };
+  for (const [id, k] of Object.entries(KIDS_2020)) kids[k] = num(child2020.find((r) => r.C2_NM === band && r.ITM_ID === id).DT);
+  const lumped = /이상/.test(band);
+  if (lumped) kids = tilt(kids, tfr[birthYear].value);
+  const out = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, '5+': 0 };
+  for (const [k, n] of Object.entries(kids)) {
+    if (+k === 0) continue;
+    const sib = k - 1;
+    out[sib >= 5 ? '5+' : sib] += n * k;
+  }
+  return { motherBand: band.replace(/\s/g, ''), adjusted: lumped, pct: normalize(out) };
+};
+
+
+// ---------- 첫 월급 (25살) ----------
+// 2009년부터는 실제 25~29세 학력·성별 월임금총액(고용형태별근로실태조사)을 쓴다.
+// 그 이전은 2009년의 학력·성별 임금에 '그해 1인당 국민소득 ÷ 2009년 1인당 국민소득'을 곱해 추정한다.
+// (학력 간 임금 비율은 2009년 그대로라고 가정한다.) 지금 돈 환산은 소비자물가지수로 한다.
+const wageRows = (await load('kosis_wage.json')).rows;
+const gni = Object.fromEntries((await load('kosis_gni.json')).rows.map((r) => [r.PRD_DE, +r.DT]));
+const cpi = Object.fromEntries((await load('kosis_cpi.json')).rows.map((r) => [r.PRD_DE, +r.DT]));
+const WAGE_BASE = 2009;
+const WAGE_EDU = { none: '중졸이하', elementary: '중졸이하', middle: '중졸이하', high: '고졸', college: '전문대졸', university: '대졸이상', master: '대졸이상', doctor: '대졸이상' };
+const WAGE_SEX = { all: '전체', male: '남', female: '여' };
+const wageAt = (year, grade, sex) => +wageRows.find((r) => r.PRD_DE === String(year) && r.C2_NM === grade && r.C3_NM === sex).DT * 1000; // 원
+const firstPay = (birthYear) => {
+  const year = birthYear + 25;
+  const estimated = year < WAGE_BASE;
+  const scale = estimated ? gni[year] / gni[WAGE_BASE] : 1;
+  const bySex = {};
+  for (const [sx, sexName] of Object.entries(WAGE_SEX)) {
+    bySex[sx] = {};
+    for (const grade of new Set(Object.values(WAGE_EDU))) {
+      const nominal = wageAt(estimated ? WAGE_BASE : year, grade, sexName) * scale;
+      bySex[sx][grade] = { nominal, today: nominal * cpi[CENSUS_YEAR] / cpi[year] };
+    }
+  }
+  return { year, estimated, eduGroup: WAGE_EDU, bySex };
+};
+
 // 생존 비율: 출생신고 지연 등으로 서류상 출생연도가 1~2년씩 어긋나므로
 // 앞뒤 2년(5년 창)의 생존자 합 ÷ 출생아 합으로 매끈하게 만든다. 범위 끝에서는 창이 잘린다.
 const aliveAt = (y) => edu[0][CENSUS_YEAR - y].T10;
@@ -340,6 +410,8 @@ for (let y = FIRST; y <= LAST; y++) {
     })),
     children: children(age), // 기혼여성 기준
     housing: housing(age), // 가구주 기준, 35세 미만은 null
+    family: { tfr: tfr[y].value, tfrSource: tfr[y].source, tfrNow: TFR_NOW, siblings: siblings(y) },
+    firstPay: firstPay(y),
   };
   // 자녀·집도 전체 비율에 맞춘다 (가중치: 남녀 합 학력 분포)
   const allEdu = cohorts[y].bySex.all.education;
@@ -361,6 +433,9 @@ for (const [y, c] of Object.entries(cohorts)) {
     for (const [code, cell] of Object.entries(s.place)) for (const [k, v] of Object.entries(cell)) vals[`${sx}.place.${code}.${k}`] = v;
   }
   for (const [k, v] of Object.entries(c.housing ?? {})) vals[`housing.${k}`] = v;
+  vals['family.tfr'] = c.family.tfr;
+  for (const [sx, g] of Object.entries(c.firstPay.bySex)) for (const [k, v] of Object.entries(g)) { vals[`firstPay.${sx}.${k}`] = v.nominal; vals[`firstPay.${sx}.${k}.today`] = v.today; }
+  for (const [k, v] of Object.entries(c.family.siblings.pct)) vals[`family.siblings.${k}`] = v;
   for (const [sx, s] of Object.entries(c.bySex)) for (const [l, b] of Object.entries(s.byEdu)) {
     for (const [k, v] of Object.entries(b.marital)) vals[`${sx}.byEdu.${l}.marital.${k}`] = v;
     vals[`${sx}.byEdu.${l}.working`] = b.work.working;

@@ -13,6 +13,8 @@ const SIDO = ['11', '21', '22', '23', '24', '25', '26', '29', '31', '32', '33', 
 const TABLES = [
   { name: 'births', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['11'], start: '1970', end: '2000', prdSe: 'Y',
     note: '연도별 출생아 수 (인구동향조사)' },
+  { name: 'tfr', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['30'], start: '1970', end: '2025', prdSe: 'Y',
+    note: '연도별 합계출산율 (인구동향조사)' },
   { name: 'education', tblId: 'DT_1PM2501', itmId: 'ALL', objL: ['00', '0+1+2', 'ALL'], start: '2025', end: '2025',
     note: '성별/연령(각세)별 교육정도 (2025 인구총조사, 내국인 6세 이상)' },
   { name: 'marital', tblId: 'DT_1PM2502', itmId: 'ALL', objL: ['00', '0+1+2', 'ALL'], start: '2025', end: '2025',
@@ -45,11 +47,20 @@ const TABLES = [
     note: '가구주 교육정도별 자산·부채·소득 (가계금융복지조사 2026, 소득은 전년도)' },
   { name: 'hh_age', tblId: 'DT_1HDAAA06', itmId: 'ALL', objL: ['A0100', 'ALL', 'ALL'], start: '2026', end: '2026', prdSe: 'Y',
     note: '가구주 연령(10세)별 자산·부채·소득 (가계금융복지조사 2026, 소득은 전년도)' },
+
+  // ----- 첫 월급 -----
+  { name: 'wage', orgId: '118', tblId: 'DT_118N_PAY0004', itmId: '16118DD_10',
+    objL: ['13102205067SIZES.00', 'ALL', 'ALL', '13102205067AGEGRADE.04'], start: '2009', end: '2025', prdSe: 'Y',
+    note: '학력/성별 25~29세 월임금총액 (고용형태별근로실태조사, 5인 이상 사업체, 천 원)' },
+  { name: 'gni', orgId: '301', tblId: 'DT_200Y101', itmId: '13103136288999', objL: ['13102136288ACC_ITEM.10106'],
+    start: '1953', end: '2025', prdSe: 'Y', note: '1인당 국민총소득 명목 원화 (한국은행 국민계정)' },
+  { name: 'cpi', tblId: 'DT_1J22003', itmId: 'T', objL: ['T10'], start: '1965', end: '2025', prdSe: 'Y',
+    note: '소비자물가지수 전국 (2020=100)' },
 ];
 
 for (const t of TABLES) {
   const params = new URLSearchParams({
-    method: 'getList', apiKey, orgId: '101', tblId: t.tblId, itmId: t.itmId,
+    method: 'getList', apiKey, orgId: t.orgId ?? '101', tblId: t.tblId, itmId: t.itmId,
     prdSe: t.prdSe ?? 'F', startPrdDe: t.start, endPrdDe: t.end, format: 'json', jsonVD: 'Y',
   });
   t.objL.forEach((v, i) => params.set(`objL${i + 1}`, v));

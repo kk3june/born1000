@@ -74,6 +74,15 @@ test('"여기까지"를 고르면 그 단계에서 멈춘다', () => {
   assert.equal(life.my.marital, 'never');
 });
 
+test('같은 사건은 한 번만 나온다', () => {
+  const rand = seeded(4);
+  for (const year of [1950, 1965, 1980, 1995]) {
+    const life = playThrough({ cohort: cohorts[year], birthYear: year, sex: 'male', events, finance, rand }, always);
+    const titles = life.scenes.flatMap((s) => s.events.map((e) => e.title));
+    assert.equal(new Set(titles).size, titles.length, `${year}: ${titles.join(', ')}`);
+  }
+});
+
 test('나이가 닿지 않은 갈림길은 나오지 않는다', () => {
   const life = playThrough({ cohort: cohorts[2000], birthYear: 2000, sex: 'female', events, finance, rand: seeded(9) }, always);
   for (const s of life.scenes) assert.ok(!s.key.startsWith('fork-') || s.key === 'fork-marriage' || +s.heading.replace('살', '') <= 25);

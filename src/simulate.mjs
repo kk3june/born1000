@@ -89,6 +89,10 @@ export function simulate(cohort, birthYear, sex = 'all') {
     }
   }
 
+  // 형제자매 수는 어머니 세대 통계에서 정하고, 학력과는 독립으로 둔다
+  const sibs = shuffled(allocate(cohort.family.siblings.pct, alive), rand);
+  people.forEach((p, i) => { p.siblings = sibs[i]; });
+
   for (let i = alive; i < TOTAL; i++) people.push({ alive: false });
 
   // 점 배치가 매번 같은 순서가 되도록 섞어서 돌려준다

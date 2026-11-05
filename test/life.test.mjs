@@ -15,7 +15,7 @@ function seeded(seed) {
 
 const RANK = { none: 0, elementary: 1, middle: 2, high: 3, college: 4, university: 5, master: 6, doctor: 7 };
 const textOf = (life) => [life.summary, ...life.scenes.flatMap((s) => [
-  ...s.lines, s.stat ?? '', ...s.events.map((e) => e.title),
+  ...s.lines, s.stat ?? '', s.edu ?? '', s.note ?? '', ...s.events.map((e) => e.title),
   ...(s.choice?.options.map((o) => o.label) ?? []), ...(s.vis?.groups.map((g) => g.label) ?? []),
 ])].join('\n');
 

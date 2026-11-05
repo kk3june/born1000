@@ -113,7 +113,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
   const compare = (pred, text, { within = () => true, who = '동갑' } = {}) => {
     const group = sameEdu().filter(within);
     if (group.length < 20) return '';
-    return ` ${eduWho()} ${who} 중에서는 ${group.length}명 중 ${group.filter(pred).length}명이 ${text}`;
+    return `${eduWho()} ${who} 중에서는 ${group.length}명 중 ${group.filter(pred).length}명이 ${text}`;
   };
 
   // ---------- 고향 (20살) ----------
@@ -141,8 +141,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
     const cnt = (type) => count((p) => p.birthplace === type);
     yield {
       key: 'result-home', ...at(20), lines, events: [],
-      stat: `동갑 ${A}명 중 ${cnt('province') + cnt('away')}명이 태어난 고장을 떠나 살고 있습니다. 그중 ${cnt('away')}명은 다른 시도로 갔습니다.`
-        + compare((p) => p.birthplace === 'province' || p.birthplace === 'away', '고향을 떠났습니다.'),
+      stat: `동갑 ${A}명 중 ${cnt('province') + cnt('away')}명이 태어난 고장을 떠나 살고 있습니다. 그중 ${cnt('away')}명은 다른 시도로 갔습니다.`,
+      edu: compare((p) => p.birthplace === 'province' || p.birthplace === 'away', '고향을 떠났습니다.'),
       vis: vis([{ key: 'home', label: `고향에 삶 ${cnt('home')}명` }, { key: 'province', label: `같은 시도 안으로 ${cnt('province')}명` },
         { key: 'away', label: `다른 시도로 ${cnt('away')}명` }, { key: 'abroad', label: `국외 출생 ${cnt('abroad')}명` }],
       my.birthplace, (p) => p.birthplace),
@@ -262,8 +262,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
     yield {
       key: 'result-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 25 / age,
       lines: [line], events: [],
-      stat: `동갑 ${A}명 중 ${everMarried}명이 ${final ? '결혼을 했습니다' : '지금까지 결혼을 했습니다'}.`
-        + compare((p) => p.marital !== 'never', '결혼했습니다.'),
+      stat: `동갑 ${A}명 중 ${everMarried}명이 ${final ? '결혼을 했습니다' : '지금까지 결혼을 했습니다'}.`,
+      edu: compare((p) => p.marital !== 'never', '결혼했습니다.'),
       vis: vis([{ key: 'married', label: `결혼함 ${everMarried}명` }, { key: 'never', label: `결혼하지 않음 ${A - everMarried}명` }],
         my.marital === 'never' ? 'never' : 'married', (p) => (p.marital === 'never' ? 'never' : 'married')),
     };
@@ -281,9 +281,9 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
       lines: [k === '0' ? '아이는 없었습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 낳아 길렀습니다.`],
       events: eventsIn(35, 59),
       stat: `결혼한 동갑 ${marriedPeople.length}명 중 ${kidCount(k)}명이 ${k === '0' ? '아이가 없습니다' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다`}.`
-        + compare((p) => p.children === k, k === '0' ? '아이가 없습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다.`,
-          { within: (p) => p.marital !== 'never', who: '결혼한 동갑' })
         + (cohort.children.incomplete ? ' 아직 아이를 낳을 수 있는 나이라 이 숫자는 앞으로 바뀝니다.' : ''),
+      edu: compare((p) => p.children === k, k === '0' ? '아이가 없습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다.`,
+        { within: (p) => p.marital !== 'never', who: '결혼한 동갑' }),
       vis: vis([...['0', '1', '2', '3', '4+'].map((key) => ({ key, label: `${label(key)} ${kidCount(key)}명` })),
         { key: 'single', label: `결혼하지 않음 ${A - marriedPeople.length}명` }],
       k, (p) => (p.marital === 'never' ? 'single' : p.children)),
@@ -304,7 +304,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
     if (group.length < 20) return '';
     const working = group.filter((p) => p.work !== 'none').length;
     const same = my.work !== 'none' ? `, 그중 ${group.filter((p) => p.work === my.work).length}명이 ${JOB[my.work].name}입니다.` : '입니다.';
-    return ` ${eduWho()} 동갑 중에서는 ${group.length}명 중 일하는 사람이 ${working}명${same}`;
+    return `${eduWho()} 동갑 중에서는 ${group.length}명 중 일하는 사람이 ${working}명${same}`;
   };
   if (rand() < w.working) my.work = pickWeighted(w.occupations, rand);
   {
@@ -318,8 +318,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
       lines: [my.work === 'none' ? '지금 당신은 일을 하지 않습니다.' : `지금 당신은 ${JOB[my.work].line}.`],
       events: [],
       stat: `동갑 ${A}명 중 ${working}명이 지금 일하고 있습니다. 가장 많은 일은 ${JOB[top[0]].name}입니다.`
-        + workCompare()
         + (age >= 70 ? ' (70세 이상은 한 구간으로 묶인 통계라 실제보다 낮게 나올 수 있습니다.)' : ''),
+      edu: workCompare(),
       vis: vis([...shown.map((k) => ({ key: k, label: `${JOB[k].name} ${jobCount(k)}명` })),
         ...(restCount > 0 ? [{ key: 'rest', label: `그 밖의 일 ${restCount}명` }] : []),
         { key: 'none', label: `일하지 않음 ${A - working}명` }],
@@ -336,7 +336,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
       key: 'now-money', ...nowAt,
       lines: [`${FINANCE_EDU_LINE[group]}은 1년에 평균 ${money(byEdu.income)}을 벌고, 빚을 뺀 재산은 평균 ${money(byEdu.netWorth)}입니다.`],
       events: [],
-      stat: `당신 나이대(${FINANCE_AGE(age)}) 가구는 평균 ${money(byAge.income)}을 벌고, 재산은 ${money(byAge.netWorth)}입니다. 출처: ${finance.source}.`,
+      stat: `당신 나이대(${FINANCE_AGE(age)}) 가구는 평균 ${money(byAge.income)}을 벌고, 재산은 ${money(byAge.netWorth)}입니다.`,
+      note: `출처: ${finance.source}`,
     };
   }
 
@@ -349,8 +350,9 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
       key: 'now-home', ...nowAt,
       lines: [HOUSE_LINE[my.housing]],
       events: [],
-      stat: `당신 또래가 꾸린 가구 중 ${Math.round(cohort.housing.own * 100)}%가 자기 집에 삽니다.`
-        + ` 그중 ${eduWho()} 사람의 가구는 ${Math.round(h.own * 100)}%가 자기 집입니다. (같은 나이 안에서 비교한 추정치)`,
+      stat: `당신 또래가 꾸린 가구 100곳 중 ${Math.round(cohort.housing.own * 100)}곳이 자기 집에 삽니다.`,
+      edu: `${eduWho()} 사람의 가구는 100곳 중 ${Math.round(h.own * 100)}곳이 자기 집입니다.`,
+      note: '같은 나이 안에서 학력에 따른 차이를 추정한 값입니다.',
       vis: vis(Object.keys(HOUSE_NAME).map((k) => ({ key: k, label: `${HOUSE_NAME[k]} ${houseCount(k)}명` })), my.housing, (p) => p.housing),
     };
   }
@@ -367,7 +369,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, rand })
     key: 'now', heading: `${age}살`, years: `${NOW_YEAR}년, 지금`, progress: 1,
     lines: [nowLine], events: [],
     stat: `당신은 그해 태어난 1,000명 중 지금 한국에 사는 ${A}명 가운데 한 명입니다.`
-      + (m('divorced') ? ` 동갑 중 이혼한 사람은 ${m('divorced')}명입니다.` + compare((p) => p.marital === 'divorced', '이혼했습니다.') : ''),
+      + (m('divorced') ? ` 동갑 중 이혼한 사람은 ${m('divorced')}명입니다.` : ''),
+    edu: m('divorced') ? compare((p) => p.marital === 'divorced', '이혼했습니다.') : '',
     vis: vis([{ key: 'married', label: `배우자와 함께 ${m('married')}명` }, { key: 'widowed', label: `사별 ${m('widowed')}명` },
       { key: 'divorced', label: `이혼 ${m('divorced')}명` }, { key: 'never', label: `결혼하지 않음 ${m('never')}명` }],
     my.marital, (p) => p.marital),

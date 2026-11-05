@@ -90,6 +90,19 @@ body {
 }
 .stat:empty { display: none; }
 
+/* 연쇄 효과: 나와 같은 학력의 동갑 */
+.edu {
+  margin: 14px 0 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--seal);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+.edu:empty, .note:empty { display: none; }
+.note { margin: 10px 0 0; font-family: var(--sans); font-size: 0.8rem; color: var(--ink-soft); line-height: 1.6; }
+
 .summary {
   font-size: clamp(1.5rem, 6.5vw, 1.9rem);
   font-weight: 800;
@@ -102,7 +115,7 @@ body {
 
 /* 동갑 1,000명 무리 */
 .crowd { margin: 0 0 24px; }
-#crowd { display: block; width: 100%; height: auto; }
+#crowd { display: block; }
 .legend {
   display: flex;
   flex-wrap: wrap;

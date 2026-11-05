@@ -73,14 +73,16 @@ const crowd = (() => {
   let anim = 0;
   let cell = 8;
 
+  // 범례와 가장자리가 맞도록 화면 너비를 꽉 채운다 (칸 크기는 소수 허용)
   function size() {
-    cell = Math.floor(canvas.parentElement.clientWidth / COLS);
+    const width = canvas.parentElement.clientWidth;
+    cell = width / COLS;
     const dpr = devicePixelRatio || 1;
-    const rows = Math.ceil(TOTAL / COLS);
-    canvas.width = cell * COLS * dpr;
-    canvas.height = cell * rows * dpr;
-    canvas.style.width = `${cell * COLS}px`;
-    canvas.style.height = `${cell * rows}px`;
+    const height = cell * Math.ceil(TOTAL / COLS);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -183,6 +185,8 @@ function renderScene() {
   }));
   $('events').hidden = s.events.length === 0;
   $('stat').textContent = s.stat ?? '';
+  $('edu').textContent = s.edu ?? '';
+  $('note').textContent = s.note ?? '';
   $('progress').style.width = `${Math.round(s.progress * 100)}%`;
 
   // 갈림길이면 선택지를, 아니면 '다음'을
@@ -198,6 +202,8 @@ function renderScene() {
   $('next').hidden = options.length > 0;
   $('next').textContent = s.key === 'now' ? '내 인생 정리하기' : '다음';
 
+  // 점 무리는 무리 나누기가 있는 장면에서만 보인다
+  $('crowdBox').hidden = !s.vis;
   if (s.vis) { crowd.update(s.vis); renderLegend(s.vis); }
 
   const el = $('scene');

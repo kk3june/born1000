@@ -1,10 +1,12 @@
 import { startLife } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
+import { seededRandom, replayLife } from './share.mjs';
 
-const [cohorts, events, finance] = await Promise.all([
+const [cohorts, events, finance, military] = await Promise.all([
   fetch('data/cohorts.json').then((r) => r.json()),
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/finance.json').then((r) => r.json()),
+  fetch('data/military.json').then((r) => r.json()),
 ]);
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +24,9 @@ const state = {
   scene: null,
   result: null, // { summary, my }
   nowStat: '',
+  seed: null,
+  actualSex: null,
+  choices: [],
 };
 
 function show(name) {
@@ -42,7 +47,10 @@ paintSex();
 
 function live() {
   const sex = state.sex === 'random' ? (Math.random() < 0.5 ? 'female' : 'male') : state.sex;
-  state.life = startLife({ cohort: cohorts[state.year], birthYear: state.year, sex, events, finance, rand: Math.random });
+  state.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  state.actualSex = sex;
+  state.choices = [];
+  state.life = startLife({ cohort: cohorts[state.year], birthYear: state.year, sex, events, finance, military, rand: seededRandom(state.seed) });
   history.replaceState(null, '', `?y=${state.year}&s=${state.sex}`);
   show('life'); // 화면이 보여야 무리 크기를 잴 수 있다
   crowd.reset(state.life.people.length);
@@ -52,6 +60,7 @@ $('begin').addEventListener('click', live);
 
 // 다음 장면으로. 갈림길이면 고른 값을 넘긴다.
 function advance(pick) {
+  if (state.scene?.choice) state.choices.push(pick);
   const res = state.life.steps.next(pick);
   if (res.done) { state.result = res.value; showEnd(); return; }
   state.scene = res.value;
@@ -201,6 +210,8 @@ function renderScene() {
   }));
   $('next').hidden = options.length > 0;
   $('next').textContent = s.key === 'now' ? '내 인생 정리하기' : '다음';
+  $('sceneShare').hidden = !['family', 'first-pay', 'now-money'].includes(s.key);
+  $('sceneToast').textContent = '';
 
   // 점 무리는 무리 나누기가 있는 장면에서만 보인다
   $('crowdBox').hidden = !s.vis;
@@ -226,23 +237,43 @@ function showEnd() {
 }
 
 $('again').addEventListener('click', live);
-$('other').addEventListener('click', () => show('start'));
+$('other').addEventListener('click', () => {
+  history.replaceState(null, '', `?y=${state.year}`);
+  show('start');
+});
 
 const toast = (msg) => { $('toast').textContent = msg; };
-const shareUrl = () => `${location.origin}${location.pathname}?y=${state.year}`;
+const inviteUrl = () => `${location.origin}${location.pathname}?y=${state.year}`;
+const resultUrl = () => {
+  const url = new URL(inviteUrl());
+  url.searchParams.set('s', state.actualSex);
+  url.searchParams.set('seed', String(state.seed));
+  url.searchParams.set('c', state.choices.join(','));
+  return url.toString();
+};
 
-$('send').addEventListener('click', async () => {
-  const text = `${state.result.summary}\n엄마 아빠가 태어난 해에 태어났다면, 당신은 어떻게 살았을까요?`;
+async function share(text, url, status) {
   if (navigator.share) {
-    try { await navigator.share({ title: '그해 태어난 1,000명', text, url: shareUrl() }); } catch { /* 사용자가 취소 */ }
+    try { await navigator.share({ title: '그해 태어난 1,000명', text, url }); } catch { /* 사용자가 취소 */ }
     return;
   }
   try {
-    await navigator.clipboard.writeText(`${text}\n${shareUrl()}`);
-    toast('링크를 복사했습니다. 카카오톡 대화창에 붙여 넣어 보내세요.');
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    status('링크를 복사했습니다. 대화창에 붙여 넣어 보내세요.');
   } catch {
-    toast(`이 주소를 복사해 보내세요: ${shareUrl()}`);
+    status(`이 주소를 복사해 보내세요: ${url}`);
   }
+}
+
+$('sceneShare').addEventListener('click', () => {
+  const s = state.scene;
+  const text = `${state.year}년생으로 태어났다면? ${s.lines.at(-1)} 동갑 1,000명 속 내 인생도 살아 보세요.`;
+  share(text, inviteUrl(), (msg) => { $('sceneToast').textContent = msg; });
+});
+
+$('send').addEventListener('click', async () => {
+  const text = `${state.result.summary}\n내가 살아 본 ${state.year}년생의 인생이에요. 당신도 태어나 보세요.`;
+  await share(text, resultUrl(), toast);
 });
 
 // 결과 이미지 (1080×1350, 인스타그램 세로 비율)
@@ -284,6 +315,8 @@ $('card').addEventListener('click', async () => {
   g.font = '600 34px "IBM Plex Sans KR"';
   g.fillStyle = color('--seal');
   g.fillText(`${state.year}년생으로 살아 보기`, PAD, H - PAD);
+  g.font = '400 25px "IBM Plex Sans KR"';
+  g.fillText(inviteUrl(), PAD, H - PAD + 40, W - PAD * 2);
 
   const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
   const file = new File([blob], `born1000-${state.year}.png`, { type: 'image/png' });
@@ -297,5 +330,22 @@ $('card').addEventListener('click', async () => {
   toast('결과 이미지를 저장했습니다.');
 });
 
-// 공유 링크로 들어오면 고른 해가 미리 선택된 시작 화면
-show('start');
+// 결과 링크는 같은 난수와 선택을 다시 실행해 같은 결말을 보여 준다.
+const sharedSeed = params.get('seed');
+const sharedChoices = params.get('c');
+const seedNumber = Number(sharedSeed);
+const sharedSex = params.get('s');
+if (sharedSeed !== null && sharedChoices !== null && Number.isInteger(seedNumber)
+  && seedNumber >= 0 && seedNumber <= 0xffffffff && ['female', 'male'].includes(sharedSex)) {
+  const choices = sharedChoices ? sharedChoices.split(',') : [];
+  const result = replayLife({ cohort: cohorts[state.year], birthYear: state.year, sex: sharedSex,
+    events, finance, military, seed: seedNumber, choices });
+  if (result) {
+    state.seed = seedNumber;
+    state.actualSex = sharedSex;
+    state.choices = choices;
+    state.result = result;
+    state.nowStat = result.nowStat;
+    showEnd();
+  } else show('start');
+} else show('start');

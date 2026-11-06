@@ -63,8 +63,9 @@ function pickWeighted(weights, rand) {
 }
 
 // 1,000개 점의 무리 나누기. of(사람) → 무리 키. 지금 한국에 없는 사람은 늘 'gone'.
-const makeVis = (gone) => (groups, mine, of) => ({
-  groups: [...groups, { key: 'gone', label: `2025년 한국에 없음 ${gone}명` }], mine, of: (p) => (p.alive ? of(p) : 'gone'),
+// 결말(몇 명이 지금 한국에 없는지)은 마지막 장면에서 밝히므로, 그 전에는 범례 이름을 달리 쓴다.
+const makeVis = (goneLabel) => (groups, mine, of) => ({
+  groups: [...groups, { key: 'gone', label: goneLabel }], mine, of: (p) => (p.alive ? of(p) : 'gone'),
 });
 
 export function startLife({ cohort, birthYear, sex, events, finance, military, rand }) {
@@ -112,7 +113,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   const A = alive.length;
   const final = cohort.bySex[sex].marital.final;
   const count = (pred) => alive.filter(pred).length;
-  const vis = makeVis(TOTAL - A);
+  const vis = makeVis(`통계에 남지 않은 사람 ${TOTAL - A}명`); // 인생 중간 장면
+  const visNow = makeVis(`2025년 한국에 없음 ${TOTAL - A}명`); // '지금' 장면에서 결말을 밝힌다
   const reached = (rank) => count((p) => RANK[p.education] >= rank);
   // 장면마다 나이 구간이 겹칠 수 있으므로, 이미 보여 준 사건은 다시 넣지 않는다
   const shown = new Set();
@@ -146,7 +148,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       events: [],
       stat: `${rule.why}. 지금은 ${military.now}개월입니다.`
         + (rule.months === longest ? ` 1953년 이후 가장 긴 복무기간이었습니다.` : ''),
-      note: `스무 살에 입대했다고 보고 육군 기준으로 계산했습니다. 방위병·면제 등은 반영하지 않았습니다. 출처: ${military.sources.slice(0, 2).join(', ')} 등`,
+      note: `스무 살에 입대했다고 보고 육군 기준으로 계산했습니다. 방위병·면제 등은 반영하지 않았습니다. 출처: ${military.sourceShort}`,
     };
   }
 
@@ -198,8 +200,9 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     key: 'birth', heading: `${Y}년`, years: '태어남', progress: 0,
     lines: ['당신이 태어났습니다.', `그해 이 땅에서 ${born}이 함께 태어났습니다.`],
     events: eventsIn(0, 6),
-    stat: `그중 1,000명을 따라가 봅니다. 그 1,000명 중 ${TOTAL - A}명은 2025년 한국에 없습니다. 당신은 한국에 사는 ${A}명 중 한 명입니다.`,
-    vis: vis([{ key: 'here', label: `2025년 한국에 사는 ${A}명` }], 'here', () => 'here'),
+    stat: '그중 1,000명을 따라가 봅니다. 빨간 점이 당신입니다.',
+    // 첫 장면에서는 1,000명 모두 같은 색으로 (결말은 마지막에)
+    vis: { groups: [{ key: 'all', label: `그해 함께 태어난 사람 ${TOTAL}명` }], mine: 'all', of: () => 'all' },
   };
 
   // ---------- 형제자매 ----------
@@ -393,7 +396,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       stat: `동갑 ${A}명 중 ${working}명이 지금 일하고 있습니다. 가장 많은 일은 ${JOB[top[0]].name}입니다.`
         + (age >= 70 ? ' (70세 이상은 한 구간으로 묶인 통계라 실제보다 낮게 나올 수 있습니다.)' : ''),
       edu: workCompare(),
-      vis: vis([...shown.map((k) => ({ key: k, label: `${JOB[k].name} ${jobCount(k)}명` })),
+      vis: visNow([...shown.map((k) => ({ key: k, label: `${JOB[k].name} ${jobCount(k)}명` })),
         ...(restCount > 0 ? [{ key: 'rest', label: `그 밖의 일 ${restCount}명` }] : []),
         { key: 'none', label: `일하지 않음 ${A - working}명` }],
       my.work, (p) => (p.work === 'none' || shown.includes(p.work) ? p.work : 'rest')),
@@ -426,7 +429,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       stat: `당신 또래가 꾸린 가구 100곳 중 ${Math.round(cohort.housing.own * 100)}곳이 자기 집에 삽니다.`,
       edu: `${eduWho()} 사람의 가구는 100곳 중 ${Math.round(h.own * 100)}곳이 자기 집입니다.`,
       note: '같은 나이 안에서 학력에 따른 차이를 추정한 값입니다.',
-      vis: vis(Object.keys(HOUSE_NAME).map((k) => ({ key: k, label: `${HOUSE_NAME[k]} ${houseCount(k)}명` })), my.housing, (p) => p.housing),
+      vis: visNow(Object.keys(HOUSE_NAME).map((k) => ({ key: k, label: `${HOUSE_NAME[k]} ${houseCount(k)}명` })), my.housing, (p) => p.housing),
     };
   }
 
@@ -441,10 +444,10 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   yield {
     key: 'now', heading: `${age}살`, years: `${NOW_YEAR}년 기준`, progress: 1,
     lines: [nowLine], events: [],
-    stat: `당신은 그해 태어난 1,000명 중 2025년 한국에 사는 ${A}명 가운데 한 명입니다.`
+    stat: `그해 태어난 1,000명 중 ${TOTAL - A}명은 2025년 한국에 없습니다. 세상을 떠났거나 멀리 떠났습니다. 당신은 남아 있는 ${A}명 가운데 한 명입니다.`
       + (m('divorced') ? ` 동갑 중 이혼한 사람은 ${m('divorced')}명입니다.` : ''),
     edu: m('divorced') ? compare((p) => p.marital === 'divorced', '이혼했습니다.') : '',
-    vis: vis([{ key: 'married', label: `배우자와 함께 ${m('married')}명` }, { key: 'widowed', label: `사별 ${m('widowed')}명` },
+    vis: visNow([{ key: 'married', label: `배우자와 함께 ${m('married')}명` }, { key: 'widowed', label: `사별 ${m('widowed')}명` },
       { key: 'divorced', label: `이혼 ${m('divorced')}명` }, { key: 'never', label: `결혼하지 않음 ${m('never')}명` }],
     my.marital, (p) => p.marital),
   };

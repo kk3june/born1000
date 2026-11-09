@@ -324,10 +324,19 @@ function renderEra(s) {
   const dots = $('eraDots');
   dots.replaceChildren(...cards.map((_, i) => el('span', i === 0 ? 'on' : '')));
   dots.hidden = cards.length < 2;
-  track.onscroll = () => {
-    const i = Math.round(track.scrollLeft / (track.firstElementChild.offsetWidth + 12));
+  const step = () => track.firstElementChild.offsetWidth + 12;
+  const sync = () => {
+    const i = Math.round(track.scrollLeft / step());
     [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+    $('eraPrev').disabled = i <= 0;
+    $('eraNext').disabled = i >= cards.length - 1;
   };
+  track.onscroll = sync;
+  // 마우스로는 옆으로 밀기 어려우므로 ‹ › 버튼 (터치 기기에서는 숨김)
+  $('eraPrev').onclick = () => track.scrollBy({ left: -step(), behavior: reduceMotion ? 'auto' : 'smooth' });
+  $('eraNext').onclick = () => track.scrollBy({ left: step(), behavior: reduceMotion ? 'auto' : 'smooth' });
+  $('eraPrev').hidden = $('eraNext').hidden = cards.length < 2;
+  sync();
 }
 
 // ---------- 장면 ----------

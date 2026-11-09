@@ -304,7 +304,14 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 .tnNow { grid-area: now; font: 700 1.15rem var(--serif); color: var(--seal); }
 .tnNote { grid-area: note; font-size: 0.78rem; color: var(--ink-soft); }
 .eraSource { margin: 14px 16px 0; font-size: 0.72rem; line-height: 1.5; color: var(--ink-soft); }
-.eraDots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+.eraNav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; }
+.eraDots { display: flex; justify-content: center; gap: 6px; }
+.eraArrow {
+  display: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule); background: #fff;
+  color: var(--ink); font: 600 1.3rem/1 var(--sans);
+}
+.eraArrow:disabled { opacity: 0.3; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .eraArrow { display: inline-grid; place-items: center; } }
 .eraDots span { width: 6px; height: 6px; border-radius: 50%; background: var(--rule); }
 .eraDots span.on { background: var(--ink); }
 /* 일러스트 색 */
@@ -312,3 +319,40 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 .ikl, .isl, .iwl { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ikl { stroke: var(--ink); } .isl { stroke: var(--seal); } .iwl { stroke: #fff; }
 .dash { stroke-dasharray: 10 8; } .thick { stroke-width: 5; } .op { opacity: 0.25; }
+
+/* ---------- 반응형 ---------- */
+/* 작은 휴대폰 (320~360px) */
+@media (max-width: 360px) {
+  :root { --gutter: 16px; }
+  .body { padding-top: calc(env(safe-area-inset-top) + 28px); }
+  .heading { font-size: 1.7rem; }
+  .lines p { font-size: 1.15rem; }
+  .eraCard { flex-basis: 88%; }
+}
+
+/* 낮은 화면 (휴대폰 가로 등): 여백과 글자를 줄여 내용이 보이게 */
+@media (max-height: 500px) {
+  .body { padding-top: calc(env(safe-area-inset-top) + 16px); }
+  .scene { padding-top: calc(env(safe-area-inset-top) + 12px); }
+  .heading { font-size: 1.5rem; margin-bottom: 10px; }
+  .lines p { font-size: 1.1rem; }
+  .bar { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 8px); }
+  .primary, .stamp, .ghost { min-height: 46px; }
+}
+
+/* 넓은 화면·가로 모드: 2단 — 왼쪽에 점 무리(또는 시각 자료) 고정, 오른쪽에 이야기 */
+@media (min-width: 640px) and (orientation: landscape), (min-width: 960px) {
+  #life { max-width: 1120px; }
+  #life .scene {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(24px, 4vw, 56px); align-content: start;
+  }
+  #life .scene > * { grid-column: 2; }
+  #life .scene > .crowd,
+  #life .scene:has(> .crowd[hidden]) > .sceneVisual {
+    grid-column: 1; grid-row: 1 / span 40; align-self: start;
+    position: sticky; top: calc(env(safe-area-inset-top) + 20px); margin-top: 0;
+  }
+  #life .bar { align-self: flex-end; width: 50%; }
+  .eraCard { flex-basis: 78%; }
+}

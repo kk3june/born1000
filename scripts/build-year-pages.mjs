@@ -6,6 +6,8 @@ const dir = new URL('../years/', import.meta.url);
 mkdirSync(dir, { recursive: true });
 
 const style = `body{margin:0;background:#f2f4ef;color:#1e2b4a;font-family:system-ui,sans-serif}main{max-width:620px;margin:auto;padding:48px 20px 80px}h1{font-size:clamp(2rem,7vw,3rem);line-height:1.3}h2{margin-top:36px}.yearHero{display:flex;align-items:center;gap:24px;margin:36px 0;padding:24px;background:white;border:1px solid #c9d3c6;border-radius:10px}.yearRing{width:104px;height:104px;flex:none;border-radius:50%;background:conic-gradient(#b3302a var(--ratio),#c9d3c6 0);display:grid;place-items:center}.yearRing:after{content:'';width:74px;height:74px;background:white;border-radius:50%}.number{font-size:clamp(2.5rem,9vw,4rem);font-weight:800;color:#b3302a;margin:0}.label{margin:0;font-size:.9rem;color:#55607a}p,li{line-height:1.8}.button{display:block;background:#1e2b4a;color:white;text-align:center;padding:18px;margin:32px 0;text-decoration:none;border-radius:6px;font-weight:700}.back{color:#55607a}`;
+// 공유 미리보기(카카오톡·페이스북)는 절대 주소가 필요하다
+const SITE = 'https://born1000.vercel.app';
 const fmt = (n) => n.toLocaleString('ko-KR');
 const eduName = { none: '학교에 다니지 못함', elementary: '초등학교', middle: '중학교', high: '고등학교', college: '전문대', university: '대학교', master: '대학원', doctor: '박사과정' };
 const money = (won) => `${fmt(Math.round(won / 10000))}만 원`;
@@ -29,7 +31,7 @@ for (const [year, cohort] of Object.entries(cohorts)) {
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} | 그해 태어난 1,000명</title><meta name="description" content="${description}">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
-<meta property="og:image" content="../og.png"><style>${style}</style></head>
+<meta property="og:type" content="website"><meta property="og:url" content="${SITE}/years/${year}.html"><meta property="og:image" content="${SITE}/og.png"><meta name="twitter:card" content="summary_large_image"><style>${style}</style></head>
 <body><main><a class="back" href="./">← 연도별 숫자</a><h1>${year}년생 1,000명은 어떻게 살았을까?</h1>
 <div class="yearHero" style="--ratio:${(cohort.family.tfr / maxTfr) * 100}%"><div class="yearRing" aria-hidden="true"></div><div><p class="label">그해 엄마들은 평균</p><p class="number">${tfr}명</p><p class="label">의 아이를 낳았습니다. 2025년에는 ${tfrNow}명입니다.</p></div></div>
 <p>${year}년, 이 땅에서 ${born}이 태어났습니다. ${Number(year) < 1970 ? '1970년 이전 출생아 수와 출산율은 UN 추정치입니다.' : ''}</p>

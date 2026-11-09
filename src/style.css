@@ -267,7 +267,16 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 }
 
 /* ---------- 시대: 나이 타임라인 + 카드 ---------- */
-.era { margin: 28px 0 0; }
+/* 스토리형 장: 칸 막대(지금 몇 장째인지), 처음 안내 */
+.pageSteps { display: flex; gap: 4px; margin: 0 0 18px; }
+.pageSteps span { flex: 1; height: 4px; border-radius: 4px; background: var(--rule); }
+.pageSteps span.done { background: var(--ink-soft); }
+.pageSteps span.on { background: var(--ink); }
+.tapHint { margin: -8px 0 16px; font: 0.82rem/1.5 var(--sans); color: var(--ink-soft); }
+.storyPage .eraTimeline { margin: 4px 0 16px; }
+/* 사건 장은 카드를 화면 세로 가운데에 (하단 버튼 영역을 뺀 높이) */
+.storyPage:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - 210px); }
+.storyCard { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 .eraTimeline svg { display: block; width: 100%; height: auto; overflow: visible; }
 .tlLine { stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .tlTick { stroke: var(--ink-soft); stroke-width: 1; }
@@ -275,19 +284,13 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 .tlDot { fill: var(--ink-soft); opacity: 0.45; }
 .tlMine { fill: var(--seal); }
 .tlHere { fill: var(--ink); }
-.eraCards {
-  display: flex; align-items: flex-start; gap: 12px; margin: 14px calc(var(--gutter) * -1) 0; padding: 4px var(--gutter) 8px;
-  overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter);
-  -webkit-overflow-scrolling: touch; scrollbar-width: none;
-}
-.eraCards::-webkit-scrollbar { display: none; }
 .eraCard {
-  flex: 0 0 84%; scroll-snap-align: start; background: #fff; border: 1px solid var(--rule); border-radius: 12px;
-  padding: 0 0 16px; overflow: hidden; font-family: var(--sans);
+  background: #fff; border: 1px solid var(--rule); border-radius: 14px;
+  padding: 0 0 20px; overflow: hidden; font-family: var(--sans);
 }
-.eraCard h3 { margin: 6px 16px 0; font: 700 1.1rem/1.45 var(--serif); word-break: keep-all; }
-.eraKind { margin: 14px 16px 0; font-size: 0.8rem; font-weight: 600; color: var(--seal); white-space: pre; }
-.eraDetail { margin: 8px 16px 0; font-size: 0.92rem; line-height: 1.65; color: var(--ink-soft); word-break: keep-all; }
+.eraCard h3 { margin: 8px 18px 0; font: 700 clamp(1.3rem, 5.4vw, 1.6rem)/1.4 var(--serif); word-break: keep-all; outline: none; }
+.eraKind { margin: 16px 18px 0; font-size: 0.8rem; font-weight: 600; color: var(--seal); white-space: pre; }
+.eraDetail { margin: 10px 18px 0; font-size: 1.02rem; line-height: 1.65; color: var(--ink-soft); word-break: keep-all; }
 .eraArt { background: var(--paper); }
 .kind-history .eraArt { background: #ece7df; }
 .kind-economy .eraArt { background: #e4ebe6; }
@@ -304,16 +307,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 .tnNow { grid-area: now; font: 700 1.15rem var(--serif); color: var(--seal); }
 .tnNote { grid-area: note; font-size: 0.78rem; color: var(--ink-soft); }
 .eraSource { margin: 14px 16px 0; font-size: 0.72rem; line-height: 1.5; color: var(--ink-soft); }
-.eraNav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; }
-.eraDots { display: flex; justify-content: center; gap: 6px; }
-.eraArrow {
-  display: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule); background: #fff;
-  color: var(--ink); font: 600 1.3rem/1 var(--sans);
-}
-.eraArrow:disabled { opacity: 0.3; cursor: default; }
-@media (hover: hover) and (pointer: fine) { .eraArrow { display: inline-grid; place-items: center; } }
-.eraDots span { width: 6px; height: 6px; border-radius: 50%; background: var(--rule); }
-.eraDots span.on { background: var(--ink); }
 /* 일러스트 색 */
 .ik { fill: var(--ink); } .is { fill: var(--seal); } .ir { fill: var(--rule); } .im { fill: var(--ink-soft); } .iw { fill: #fff; } .ip { fill: var(--paper); }
 .ikl, .isl, .iwl { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -327,7 +320,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
   .body { padding-top: calc(env(safe-area-inset-top) + 28px); }
   .heading { font-size: 1.7rem; }
   .lines p { font-size: 1.15rem; }
-  .eraCard { flex-basis: 88%; }
 }
 
 /* 낮은 화면 (휴대폰 가로 등): 여백과 글자를 줄여 내용이 보이게 */
@@ -343,16 +335,37 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 /* 넓은 화면·가로 모드: 2단 — 왼쪽에 점 무리(또는 시각 자료) 고정, 오른쪽에 이야기 */
 @media (min-width: 640px) and (orientation: landscape), (min-width: 960px) {
   #life { max-width: 1120px; }
-  #life .scene {
+  #mainPage {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: clamp(24px, 4vw, 56px); align-content: start;
   }
-  #life .scene > * { grid-column: 2; }
-  #life .scene > .crowd,
-  #life .scene:has(> .crowd[hidden]) > .sceneVisual {
+  #mainPage > * { grid-column: 2; }
+  #mainPage > .crowd,
+  #mainPage:has(> .crowd[hidden]) > .sceneVisual {
     grid-column: 1; grid-row: 1 / span 40; align-self: start;
     position: sticky; top: calc(env(safe-area-inset-top) + 20px); margin-top: 0;
   }
+  /* 사건 카드: 그림 왼쪽, 글 오른쪽. 남는 높이는 위아래 1fr 줄로 보내 글을 세로 가운데에 모은다 */
+  .storyCard .eraCard:not(.thenNow) {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto auto 1fr; padding: 0;
+  }
+  .storyCard .eraCard:not(.thenNow) .eraArt { grid-column: 1; grid-row: 1 / -1; display: flex; align-items: center; }
+  .storyCard .eraCard:not(.thenNow) .eraKind { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .storyCard .eraCard:not(.thenNow) h3 { grid-column: 2; grid-row: 3; }
+  .storyCard .eraCard:not(.thenNow) .eraDetail { grid-column: 2; grid-row: 4; padding-bottom: 4px; }
+  .storyPage .eraTimeline svg { max-width: 640px; margin: 0 auto; }
+  .storyCard .thenNow { max-width: 560px; }
   #life .bar { align-self: flex-end; width: 50%; }
-  .eraCard { flex-basis: 78%; }
 }
+
+/* 다른 길을 갔다면 */
+.compare { margin: 28px 0 0; padding: 18px; background: #fff; border: 1px solid var(--rule); border-radius: 12px; font-family: var(--sans); }
+.compare h3 { margin: 0 0 12px; font: 700 1.1rem var(--serif); }
+.compare table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.compare thead th { font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); text-align: right; padding: 0 0 8px; word-break: keep-all; }
+.compare thead th:nth-child(2) { color: var(--seal); }
+.compare tbody th { text-align: left; font-weight: 400; color: var(--ink-soft); padding: 8px 8px 8px 0; border-top: 1px solid var(--rule); word-break: keep-all; }
+.compare td { text-align: right; padding: 8px 0 8px 8px; border-top: 1px solid var(--rule); font-weight: 600; white-space: nowrap; }
+.compare td.mine { color: var(--seal); }
+.compareLead { margin: -4px 0 12px; font-size: 0.85rem; color: var(--ink-soft); }

@@ -1,4 +1,4 @@
-import { startLife, NOW_YEAR } from './life.mjs';
+import { startLife, NOW_YEAR, compareEducation } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
 import { seededRandom, replayLife } from './share.mjs';
 import { illustration, KIND_NAME } from './illustrations.mjs';
@@ -294,49 +294,26 @@ function eventCard(e) {
   return card;
 }
 
-// 0살 → 지금 나이 막대: 평생의 사건(작은 점), 이번 장면의 사건(인주색), 지금 위치(삼각형)
-function eraTimeline(s) {
+// 0살 → 지금 나이 막대: 평생의 사건(작은 점), 강조할 사건(인주색), 지금 위치(삼각형)
+function eraTimeline(highlight, hereAge) {
   const Y = state.year;
   const age = cohorts[Y].age;
   const x = (a) => 12 + (a / age) * 296;
-  const mine = new Set(s.events.map((e) => e.id));
   const life = events.filter((e) => e.year >= Y && e.year - Y <= age);
-  const here = s.progress * age;
   const ticks = [];
   for (let a = 0; a <= age; a += 10) ticks.push(`<path class="tlTick" d="M${x(a)} 26 V32"/><text class="tlText" x="${x(a)}" y="44" text-anchor="middle">${a}</text>`);
   return `<svg viewBox="0 0 320 48" aria-hidden="true"><path class="tlLine" d="M12 26 H308"/>${ticks.join('')}`
-    + life.map((e) => `<circle class="${mine.has(e.id) ? 'tlMine' : 'tlDot'}" cx="${x(e.year - Y)}" cy="26" r="${mine.has(e.id) ? 5 : 3}"/>`).join('')
-    + `<path class="tlHere" d="M${x(here) - 6} 8 H${x(here) + 6} L${x(here)} 16 Z"/><text class="tlText" x="${Math.min(300, Math.max(20, x(here)))}" y="6" text-anchor="middle">${Math.round(here)}살</text></svg>`;
+    + life.map((e) => `<circle class="${highlight.has(e.id) ? 'tlMine' : 'tlDot'}" cx="${x(e.year - Y)}" cy="26" r="${highlight.has(e.id) ? 5 : 3}"/>`).join('')
+    + `<path class="tlHere" d="M${x(hereAge) - 6} 8 H${x(hereAge) + 6} L${x(hereAge)} 16 Z"/><text class="tlText" x="${Math.min(300, Math.max(20, x(hereAge)))}" y="6" text-anchor="middle">${Math.round(hereAge)}살</text></svg>`;
 }
 
-function renderEra(s) {
+// 장면 하나를 여러 장으로: 본문 → 사건 한 장씩 → 그때와 지금.
+// 갈림길 장면은 시대 배경을 먼저 보고 마지막 장(본문)에서 고르도록 순서를 뒤집는다.
+function buildPages(s) {
   const year = s.eraYear ?? (s.events[0] ? state.year + s.events[0].age : null);
-  const cards = [];
-  if (year && s.events.length) { const tn = eraCard(year); if (tn) cards.push(tn); }
-  cards.push(...s.events.map(eventCard));
-  const box = $('era');
-  box.hidden = cards.length === 0;
-  if (!cards.length) return;
-  $('eraTimeline').innerHTML = eraTimeline(s);
-  const track = $('eraCards');
-  track.replaceChildren(...cards);
-  track.scrollLeft = 0;
-  const dots = $('eraDots');
-  dots.replaceChildren(...cards.map((_, i) => el('span', i === 0 ? 'on' : '')));
-  dots.hidden = cards.length < 2;
-  const step = () => track.firstElementChild.offsetWidth + 12;
-  const sync = () => {
-    const i = Math.round(track.scrollLeft / step());
-    [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
-    $('eraPrev').disabled = i <= 0;
-    $('eraNext').disabled = i >= cards.length - 1;
-  };
-  track.onscroll = sync;
-  // 마우스로는 옆으로 밀기 어려우므로 ‹ › 버튼 (터치 기기에서는 숨김)
-  $('eraPrev').onclick = () => track.scrollBy({ left: -step(), behavior: reduceMotion ? 'auto' : 'smooth' });
-  $('eraNext').onclick = () => track.scrollBy({ left: step(), behavior: reduceMotion ? 'auto' : 'smooth' });
-  $('eraPrev').hidden = $('eraNext').hidden = cards.length < 2;
-  sync();
+  const story = s.events.map((e) => ({ type: 'event', e }));
+  if (year && s.events.length && eraCard(year)) story.push({ type: 'era', year });
+  return s.choice ? [...story, { type: 'main' }] : [{ type: 'main' }, ...story];
 }
 
 // ---------- 장면 ----------
@@ -346,14 +323,43 @@ function renderScene() {
   $('heading').textContent = s.heading;
   $('lines').replaceChildren(...s.lines.map((t) => Object.assign(document.createElement('p'), { textContent: t })));
   renderSceneVisual(s.visual);
-  renderEra(s);
   $('stat').textContent = s.stat ?? '';
   $('edu').textContent = s.edu ?? '';
   $('note').textContent = s.note ?? '';
   $('progress').style.width = `${Math.round(s.progress * 100)}%`;
+  $('crowdBox').hidden = !s.vis; // 점 무리는 무리 나누기가 있는 장면에서만
+  $('sceneToast').textContent = '';
+  state.pages = buildPages(s);
+  state.page = 0;
+  renderPage();
+}
 
-  // 갈림길이면 선택지를, 아니면 '다음'을
-  const options = s.choice?.options ?? [];
+function renderPage() {
+  const s = state.scene;
+  const p = state.pages[state.page];
+  const last = state.page === state.pages.length - 1;
+  const main = p.type === 'main';
+  $('mainPage').hidden = !main;
+  $('storyPage').hidden = main;
+
+  // 상단 칸 막대: 이 장면이 몇 장이고 지금 몇 장째인지
+  $('pageSteps').hidden = state.pages.length < 2;
+  $('pageSteps').replaceChildren(...state.pages.map((_, i) => el('span', i < state.page ? 'done' : i === state.page ? 'on' : '')));
+  // 여러 장이 처음 나올 때만 넘기는 방법을 알려 주고, 한 번 넘기면 다시 보이지 않는다
+  if (state.page > 0) state.hinted = true;
+  $('tapHint').hidden = !(state.pages.length > 1 && !state.hinted);
+
+  if (main) {
+    if (s.vis) { crowd.redraw(); crowd.update(s.vis); renderLegend(s.vis); }
+  } else {
+    const highlight = new Set(p.type === 'event' ? [p.e.id] : s.events.map((e) => e.id));
+    const here = p.type === 'event' ? p.e.age : (p.year - state.year);
+    $('eraTimeline').innerHTML = eraTimeline(highlight, here);
+    $('storyCard').replaceChildren(p.type === 'event' ? eventCard(p.e) : eraCard(p.year));
+  }
+
+  // 갈림길은 마지막 장에서만 고른다. 그 전에는 '다음'
+  const options = last ? (s.choice?.options ?? []) : [];
   $('options').replaceChildren(...options.map((o, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -363,29 +369,57 @@ function renderScene() {
     return b;
   }));
   $('next').hidden = options.length > 0;
-  $('next').textContent = s.key === 'now' ? '내 인생 정리하기' : '다음';
-  $('sceneShare').hidden = !['family', 'first-pay', 'now-money'].includes(s.key);
-  $('sceneToast').textContent = '';
+  $('next').textContent = last && s.key === 'now' ? '내 인생 정리하기' : '다음';
+  $('sceneShare').hidden = !(main && ['family', 'first-pay', 'now-money'].includes(s.key));
 
-  // 점 무리는 무리 나누기가 있는 장면에서만 보인다
-  $('crowdBox').hidden = !s.vis;
-  if (s.vis) { crowd.update(s.vis); renderLegend(s.vis); }
-
-  const el = $('scene');
-  el.classList.remove('enter');
-  void el.offsetWidth; // 애니메이션 다시 시작
-  el.classList.add('enter');
+  const box = $('scene');
+  box.classList.remove('enter');
+  void box.offsetWidth; // 애니메이션 다시 시작
+  box.classList.add('enter');
   scrollTo(0, 0);
-  $('heading').focus({ preventScroll: true });
+  (main ? $('heading') : $('storyCard').querySelector('h3'))?.focus?.({ preventScroll: true });
 }
 
-$('next').addEventListener('click', () => advance());
+function nextPage() {
+  if (state.page < state.pages.length - 1) { state.page += 1; renderPage(); return; }
+  if (!state.scene.choice) advance();
+}
+function prevPage() {
+  if (state.page > 0) { state.page -= 1; renderPage(); }
+}
+
+// 스토리처럼: 화면 왼쪽 1/3 을 누르면 이전 장, 나머지는 다음 장 (버튼·링크 등은 제외)
+$('scene').addEventListener('click', (ev) => {
+  if (ev.target.closest('button, a, select, input, summary, details, canvas')) return;
+  const r = $('scene').getBoundingClientRect();
+  if (ev.clientX - r.left < r.width / 3) prevPage(); else nextPage();
+});
+addEventListener('keydown', (ev) => {
+  if (screens.life.hidden || ev.target.closest('input, select, textarea')) return;
+  if (ev.key === 'ArrowRight') nextPage();
+  if (ev.key === 'ArrowLeft') prevPage();
+});
+
+$('next').addEventListener('click', nextPage);
 
 // ---------- 마지막 ----------
 function showEnd() {
   $('summary').textContent = state.result.summary;
   paintPreview('endPreview', 'endCount');
   $('endStat').textContent = state.nowStat;
+  // 다른 선택을 했다면: 내 학력과 다른 학력의 동갑 비교
+  const cmp = state.result.my && compareEducation(cohorts[state.year], state.year, state.actualSex, state.result.my.education);
+  $('compare').hidden = !cmp;
+  if (cmp) {
+    $('compareMine').textContent = `나처럼 ${cmp.mineShort}`;
+    $('compareOther').textContent = cmp.otherShort;
+    $('compareRows').replaceChildren(...cmp.rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.append(el('th', null, r.label), el('td', 'mine', r.mine), el('td', null, r.other));
+      return tr;
+    }));
+    $('compareNote').textContent = cmp.note;
+  }
   $('toast').textContent = '';
   show('end');
   $('summary').focus({ preventScroll: true });

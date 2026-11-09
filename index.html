@@ -54,27 +54,27 @@
   <section class="screen" id="life" hidden>
     <div class="progress" aria-hidden="true"><span id="progress"></span></div>
     <div class="body scene" id="scene">
-      <p class="years" id="years"></p>
-      <h2 class="heading" id="heading" tabindex="-1"></h2>
-      <div class="lines" id="lines"></div>
-      <figure class="crowd" id="crowdBox">
-        <canvas id="crowd" role="img" aria-label="동갑 1,000명. 빨간 점이 당신입니다."></canvas>
-        <div class="distribution" id="distribution" aria-hidden="true"></div>
-        <p class="spotlight" id="spotlight"></p>
-        <figcaption class="legend" id="legend"></figcaption>
-      </figure>
-      <div class="sceneVisual" id="sceneVisual" hidden></div>
-      <p class="stat" id="stat"></p>
-      <p class="edu" id="edu"></p>
-      <p class="note" id="note"></p>
-      <section class="era" id="era" hidden>
+      <!-- 스토리형: 장면 하나를 여러 장으로 나눠 한 장씩 보여 준다. 오른쪽 탭 = 다음, 왼쪽 탭 = 이전 -->
+      <div class="pageSteps" id="pageSteps" aria-hidden="true"></div>
+      <p class="tapHint" id="tapHint" hidden>화면 오른쪽을 누르면 다음, 왼쪽을 누르면 이전 장으로 넘어갑니다.</p>
+      <div class="page mainPage" id="mainPage">
+        <p class="years" id="years"></p>
+        <h2 class="heading" id="heading" tabindex="-1"></h2>
+        <div class="lines" id="lines"></div>
+        <figure class="crowd" id="crowdBox">
+          <canvas id="crowd" role="img" aria-label="동갑 1,000명. 빨간 점이 당신입니다."></canvas>
+          <div class="distribution" id="distribution" aria-hidden="true"></div>
+          <p class="spotlight" id="spotlight"></p>
+          <figcaption class="legend" id="legend"></figcaption>
+        </figure>
+        <div class="sceneVisual" id="sceneVisual" hidden></div>
+        <p class="stat" id="stat"></p>
+        <p class="edu" id="edu"></p>
+        <p class="note" id="note"></p>
+      </div>
+      <section class="page storyPage" id="storyPage" hidden>
         <div class="eraTimeline" id="eraTimeline"></div>
-        <div class="eraCards" id="eraCards" tabindex="0" aria-label="그 시기의 사건. 옆으로 넘겨 보세요."></div>
-        <div class="eraNav">
-          <button type="button" class="eraArrow" id="eraPrev" aria-label="이전 카드">‹</button>
-          <div class="eraDots" id="eraDots" aria-hidden="true"></div>
-          <button type="button" class="eraArrow" id="eraNext" aria-label="다음 카드">›</button>
-        </div>
+        <div class="storyCard" id="storyCard"></div>
       </section>
     </div>
     <div class="bar stack">
@@ -95,6 +95,15 @@
         <div><span>동갑 1,000명 중</span><strong id="endCount"></strong><span>2025년 한국에 거주</span></div>
       </div>
       <p class="stat" id="endStat"></p>
+      <section class="compare" id="compare" hidden>
+        <h3>다른 길을 갔다면</h3>
+        <p class="compareLead">같은 해에 태어난 동갑을 학력별로 비교했습니다.</p>
+        <table>
+          <thead><tr><th></th><th id="compareMine"></th><th id="compareOther"></th></tr></thead>
+          <tbody id="compareRows"></tbody>
+        </table>
+        <p class="note" id="compareNote"></p>
+      </section>
       <p class="toast" id="toast" role="status"></p>
 
       <details class="method">

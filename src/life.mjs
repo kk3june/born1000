@@ -28,6 +28,14 @@ const HOUSE_LINE = {
   free: '당신은 관사나 사택처럼 집세를 내지 않는 집에 삽니다.',
 };
 const HOUSE_NAME = { own: '자기 집', jeonse: '전세', monthly: '월세', free: '무상' };
+const HOUSE_WISH = { own: '내 집', jeonse: '전세', monthly: '월세' };
+const HOUSE_NOW = { own: '자기 집에 삽니다', jeonse: '전세로 삽니다', monthly: '월세로 삽니다', free: '관사나 사택처럼 집세를 내지 않는 집에 삽니다' };
+// 35살에 바란 집과 2025년 실제 집을 비교한 문장
+function houseLine(wish, actual) {
+  if (!HOUSE_WISH[wish]) return HOUSE_LINE[actual]; // 고르지 않았거나 모르는 값
+  if (wish === actual) return `당신은 바라던 대로 ${HOUSE_NOW[actual]}.`;
+  return `당신은 ${josa(HOUSE_WISH[wish], '을', '를')} 생각했지만, 지금은 ${HOUSE_NOW[actual]}.`;
+}
 
 // 받침 유무로 조사 고르기 (괄호 등은 건너뛴다)
 export const josa = (word, withBatchim, without) => {
@@ -170,19 +178,26 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const pLeave = (bp.province + bp.away) / (bp.home + bp.province + bp.away);
     const pick = yield {
       key: 'fork-home', ...at(20),
-      lines: ['스무 살이 되었습니다.', '태어난 고장을 떠날까요?'],
+      lines: ['스무 살이 되었습니다.', '어디에서 살아갈까요?'],
       events: eventsIn(17, 20),
-      choice: { options: [{ key: 'leave', label: '고향을 떠난다' }, { key: 'stay', label: '고향에 남는다' }] },
+      choice: { options: [{ key: 'seoul', label: '서울로 간다' }, { key: 'near', label: '가까운 도시로 간다' }, { key: 'stay', label: '고향에 남는다' }] },
     };
-    const leave = rand() < (pick === 'leave' ? pLeave : 1 - pLeave) ? pick === 'leave' : pick !== 'leave';
+    // 떠날지는 그 학력 동갑의 실제 비율로, 어디에 자리 잡을지는 실제 이동 통계로 정한다 (바람과 어긋날 수 있다)
+    const wantLeave = pick === 'seoul' || pick === 'near';
+    const leave = rand() < (wantLeave ? pLeave : 1 - pLeave) ? wantLeave : !wantLeave;
     my.birthplace = leave ? pickWeighted({ province: bp.province, away: bp.away }, rand) : 'home';
     my.region = pickWeighted(regionWeights(place, my.birthplace), rand);
     const region = REGION_NAME[my.region];
-    const wanted = (pick === 'leave') === leave;
-    const lines = leave
-      ? [wanted ? '당신은 고향을 떠났습니다.' : '당신은 고향에 남고 싶었지만, 떠나야 했습니다.',
-        my.birthplace === 'away' ? `지금은 태어난 곳과 다른 시도인 ${region}에 삽니다.` : `멀리 가지는 않았습니다. 지금은 같은 ${region} 안의 다른 도시에 삽니다.`]
-      : [wanted ? '당신은 고향에 남았습니다.' : '당신은 고향을 떠나고 싶었지만, 결국 남았습니다.', `지금도 태어난 고장(${region})에서 삽니다.`];
+    const where = my.birthplace === 'away' ? `지금은 태어난 곳과 다른 시도인 ${region}에 삽니다.` : `지금은 같은 ${region} 안의 다른 도시에 삽니다.`;
+    let lines;
+    if (!leave) lines = [wantLeave ? '당신은 고향을 떠나고 싶었지만, 결국 남았습니다.' : '당신은 고향에 남았습니다.', `지금도 태어난 고장(${region})에서 삽니다.`];
+    else if (!wantLeave) lines = ['당신은 고향에 남고 싶었지만, 떠나야 했습니다.', where];
+    else if (pick === 'seoul') lines = my.region === '11'
+      ? ['당신은 꿈꾸던 서울로 갔습니다.', '지금도 서울에 삽니다.']
+      : ['당신은 서울을 꿈꾸며 고향을 떠났습니다.', `하지만 자리 잡은 곳은 ${region}입니다.`];
+    else lines = my.birthplace === 'province'
+      ? ['당신은 멀지 않은 도시로 떠났습니다.', where]
+      : ['당신은 가까운 도시를 생각했지만, 더 멀리 가게 되었습니다.', where];
     const cnt = (type) => count((p) => p.birthplace === type);
     yield {
       key: 'result-home', ...at(20), lines, events: [],
@@ -330,7 +345,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   const everMarried = count((p) => p.marital !== 'never');
   if (age >= 20) {
     const pick = yield {
-      key: 'fork-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 20 / age,
+      key: 'fork-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 20 / age, eraYear: Y + 20,
       lines: ['어른이 되었습니다.', '결혼하고 싶나요?'],
       events: eventsIn(20, 34),
       choice: { options: [{ key: 'yes', label: '결혼하고 싶다' }, { key: 'no', label: '혼자 살겠다' }] },
@@ -375,9 +390,32 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     };
   }
 
+  // ---------- 집 갈림길 (35살 무렵, 가구주 통계라 35세 이상만) ----------
+  let houseWish = null;
+  if (cohort.housingByEdu) {
+    houseWish = yield {
+      key: 'fork-house', heading: '35살 무렵', years: `${Y + 35}년`, progress: 35 / age, eraYear: Y + 35,
+      lines: ['서른다섯, 살 집을 정할 때가 되었습니다.', '어떻게 살고 싶나요?'],
+      events: [],
+      choice: { options: [{ key: 'own', label: '내 집을 산다' }, { key: 'jeonse', label: '전세로 산다' }, { key: 'monthly', label: '월세로 산다' }] },
+    };
+  }
+
+  // ---------- 60살 갈림길: 계속 일할까 (60세 이상만) ----------
+  let keepWorking = null;
+  if (age >= 60) {
+    keepWorking = (yield {
+      key: 'fork-work', heading: '60살 이후', years: `${Y + 60}년부터`, progress: 60 / age, eraYear: Y + 60,
+      lines: ['환갑이 지났습니다.', '계속 일할까요?'],
+      events: [],
+      choice: { options: [{ key: 'work', label: '계속 일한다' }, { key: 'rest', label: '일을 내려놓는다' }] },
+    }) === 'work';
+  }
+
   // ---------- 지금: 일 ----------
   const nowAt = { heading: `${age}살`, years: `${NOW_YEAR}년 기준`, progress: 1 };
   const w = mine().work;
+  let workLine = null;
   const workCompare = () => {
     const group = sameEdu();
     if (group.length < 20) return '';
@@ -385,7 +423,9 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const same = my.work !== 'none' ? `, 그중 ${group.filter((p) => p.work === my.work).length}명이 ${JOB[my.work].name}입니다.` : '입니다.';
     return `${eduWho()} 동갑 중에서는 ${group.length}명 중 일하는 사람이 ${working}명${same}`;
   };
-  if (rand() < w.working) my.work = pickWeighted(w.occupations, rand);
+  if (keepWorking === false) workLine = '당신은 일을 내려놓고 쉬기로 했습니다.';
+  else if (rand() < w.working) my.work = pickWeighted(w.occupations, rand);
+  else if (keepWorking) workLine = '당신은 일을 계속하고 싶었지만, 일자리를 찾지 못했습니다.';
   {
     const working = count((p) => p.work !== 'none');
     const jobCount = (k) => count((p) => p.work === k);
@@ -394,7 +434,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const restCount = working - shown.reduce((a, k) => a + jobCount(k), 0);
     yield {
       key: 'now-work', ...nowAt,
-      lines: [my.work === 'none' ? '지금 당신은 일을 하지 않습니다.' : `지금 당신은 ${JOB[my.work].line}.`],
+      lines: [workLine ?? (my.work === 'none' ? '지금 당신은 일을 하지 않습니다.' : `지금 당신은 ${JOB[my.work].line}.`)],
       events: eventsIn(my.marital === 'never' ? 35 : 60, 200),
       stat: `동갑 ${A}명 중 ${working}명이 지금 일하고 있습니다. 가장 많은 일은 ${JOB[top[0]].name}입니다.`
         + (age >= 70 ? ' (70세 이상은 한 구간으로 묶인 통계라 실제보다 낮게 나올 수 있습니다.)' : ''),
@@ -431,7 +471,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const houseCount = (k) => count((p) => p.housing === k);
     yield {
       key: 'now-home', ...nowAt,
-      lines: [HOUSE_LINE[my.housing]],
+      lines: [houseLine(houseWish, my.housing)],
       events: [],
       stat: `당신 또래가 꾸린 가구 100곳 중 ${Math.round(cohort.housing.own * 100)}곳이 자기 집에 삽니다.`,
       edu: `${eduWho()} 사람의 가구는 100곳 중 ${Math.round(h.own * 100)}곳이 자기 집입니다.`,
@@ -488,4 +528,28 @@ export function playThrough(args, choose) {
     res = steps.next(res.value.choice ? choose(res.value) : undefined);
   }
   return { scenes: seen, ...res.value };
+}
+
+// ---------- 다른 선택을 했다면 ----------
+// 내 학력과 다른 학력(대학교 이상이면 고등학교, 아니면 대학교)의 동갑을 같은 출생연도·성별 통계로 비교한다.
+export function compareEducation(cohort, birthYear, sex, mine) {
+  const other = RANK[mine] >= RANK.university ? 'high' : 'university';
+  const who = (l) => (l === 'none' ? '학교에 못 간' : `${schoolName(l, birthYear)}까지 다닌`);
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const by = cohort.bySex[sex].byEdu;
+  const rows = [
+    ['지금 일하는 사람', (l) => pct(by[l].work.working)],
+    ['일하는 사람 중 전문직', (l) => pct(by[l].work.occupations.professional)],
+    ['결혼한 적 있는 사람', (l) => pct(1 - by[l].marital.never)],
+    ['이혼한 사람', (l) => pct(by[l].marital.divorced)],
+  ];
+  if (cohort.housingByEdu) rows.push(['자기 집에 사는 가구', (l) => pct(cohort.housingByEdu[l].own)]);
+  const pay = cohort.firstPay.bySex[sex];
+  rows.push(['25살 무렵 월급 (지금 돈)', (l) => won(pay[cohort.firstPay.eduGroup[l]].today)]);
+  const short = (l) => (l === 'none' ? '학교 못 감' : schoolName(l, birthYear));
+  return {
+    mine: who(mine), other: who(other), mineShort: short(mine), otherShort: short(other),
+    rows: rows.map(([label, f]) => ({ label, mine: f(mine), other: f(other) })),
+    note: '같은 출생연도·성별 동갑의 2025년 통계입니다. 학력이 원인이라는 뜻은 아니고, 함께 나타나는 경향입니다.',
+  };
 }

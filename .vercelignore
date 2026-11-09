@@ -6,3 +6,6 @@ data/raw
 scripts
 test
 README.md
+images/raw
+images/prompts-for-gpt.md
+data/image-prompts.json

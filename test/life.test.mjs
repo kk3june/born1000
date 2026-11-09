@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { simulate } from '../src/simulate.mjs';
-import { playThrough } from '../src/life.mjs';
+import { playThrough, compareEducation } from '../src/life.mjs';
 
 const cohorts = JSON.parse(readFileSync(new URL('../data/cohorts.json', import.meta.url)));
 const events = JSON.parse(readFileSync(new URL('../data/events.json', import.meta.url)));
@@ -124,4 +124,31 @@ test('1996년 이후 입학하면 초등학교, 그 전은 국민학교', () => 
   const t = (y) => textOf(playThrough({ cohort: cohorts[y], birthYear: y, sex: 'female', events, finance, military, rand: seeded(1) }, always));
   assert.match(t(1960), /국민학교/);
   assert.doesNotMatch(t(1995), /국민학교/);
+});
+
+test('세 갈래 갈림길: 고향·집·60살 일', () => {
+  const run = (year, picks, seed = 5) => playThrough({ cohort: cohorts[year], birthYear: year, sex: 'male', events, finance, military, rand: seeded(seed) },
+    (s) => picks[s.key] ?? s.choice.options[0].key);
+  const old = run(1955, { 'fork-work': 'rest' });
+  const keys = old.scenes.map((s) => s.key);
+  assert.ok(keys.includes('fork-house') && keys.includes('fork-work'), keys.join(','));
+  assert.equal(old.scenes.find((s) => s.key === 'fork-home').choice.options.length, 3);
+  assert.equal(old.my.work, 'none'); // 쉬기를 고르면 일하지 않는다
+  assert.match(old.scenes.find((s) => s.key === 'now-work').lines[0], /쉬기로/);
+  const young = run(1995, {});
+  assert.ok(!young.scenes.some((s) => s.key === 'fork-house' || s.key === 'fork-work'), '35세 미만은 집·60살 갈림길 없음');
+  for (const seed of [1, 2, 3, 4, 6, 7]) {
+    const life = run(1965, { 'fork-house': 'monthly', 'fork-home': 'stay' }, seed);
+    assert.doesNotMatch(life.scenes.map((s) => s.lines.join(' ')).join(' '), /undefined/);
+  }
+});
+
+test('다른 선택을 했다면: 내 학력과 다른 학력의 동갑 비교', () => {
+  const low = compareEducation(cohorts[1960], 1960, 'female', 'elementary');
+  assert.match(low.mine, /국민학교/);
+  assert.match(low.other, /대학교/);
+  const high = compareEducation(cohorts[1990], 1990, 'male', 'master');
+  assert.match(high.other, /고등학교/);
+  for (const c of [low, high]) for (const r of c.rows) assert.ok(r.mine && r.other && !/NaN|undefined/.test(r.mine + r.other), JSON.stringify(r));
+  assert.ok(!compareEducation(cohorts[1995], 1995, 'male', 'high').rows.some((r) => r.label.includes('자기 집')), '35세 미만은 집 비교 없음');
 });

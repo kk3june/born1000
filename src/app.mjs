@@ -1,4 +1,4 @@
-import { startLife } from './life.mjs';
+import { startLife, NOW_YEAR } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
 import { seededRandom, replayLife } from './share.mjs';
 
@@ -38,7 +38,23 @@ function show(name) {
 const select = $('year');
 for (let y = 1950; y <= 2000; y++) select.append(new Option(`${y}년`, String(y)));
 select.value = String(state.year);
-select.addEventListener('change', () => { state.year = +select.value; });
+// 마지막 화면: 결말(2025년 한국에 사는 동갑 수)을 밝힌다
+function paintPreview(box, count) {
+  const here = Math.round(cohorts[state.year].aliveRatio * TOTAL);
+  $(box).style.setProperty('--ratio', `${here / 10}%`);
+  $(count).textContent = `${here}명`;
+}
+// 시작 화면: 결말 대신 그해 합계출산율을 보여 준다 (링은 가장 높았던 해 대비)
+const MAX_TFR = Math.max(...Object.values(cohorts).map((c) => c.family.tfr));
+const tfrText = (v) => `${v.toFixed(1)}명`;
+function paintStart() {
+  const { tfr, tfrNow } = cohorts[state.year].family;
+  $('startPreview').style.setProperty('--ratio', `${(tfr / MAX_TFR) * 100}%`);
+  $('previewCount').textContent = tfrText(tfr);
+  $('previewNow').textContent = `의 아이를 낳았습니다. ${NOW_YEAR}년에는 ${tfrText(tfrNow)}입니다.`;
+}
+paintStart();
+select.addEventListener('change', () => { state.year = +select.value; paintStart(); });
 
 const segment = document.querySelectorAll('.segment button');
 const paintSex = () => segment.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sex === state.sex)));
@@ -164,6 +180,16 @@ const crowd = (() => {
 addEventListener('resize', () => { if (!screens.life.hidden) crowd.redraw(); });
 
 function renderLegend(v) {
+  const counts = Object.fromEntries(v.groups.map((g) => [g.key, 0]));
+  state.life.people.forEach((person) => { counts[v.of(person)]++; });
+  $('distribution').replaceChildren(...v.groups.map((g) => {
+    const bar = document.createElement('span');
+    bar.style.width = `${counts[g.key] / 10}%`;
+    bar.className = g.key === v.mine ? 'mine' : g.key === 'gone' ? 'gone' : '';
+    return bar;
+  }));
+  const mine = v.groups.find((g) => g.key === v.mine);
+  $('spotlight').textContent = `${mine.label.replace(/ \d+명$/, '')} · ${counts[v.mine]}명`;
   const swatch = (key) => {
     if (key === 'gone') return `border:1px solid ${color('--rule')}`;
     return key === v.mine ? `background:${color('--ink')}` : `background:${color('--ink-soft')};opacity:.35`;
@@ -178,12 +204,54 @@ function renderLegend(v) {
   }));
 }
 
+function renderSceneVisual(visual) {
+  const box = $('sceneVisual');
+  box.hidden = !visual;
+  if (!visual) { box.replaceChildren(); return; }
+  const title = Object.assign(document.createElement('h3'), { textContent: visual.title });
+  if (visual.kind === 'badge') {
+    box.replaceChildren(title, Object.assign(document.createElement('strong'), { className: 'visualBadge', textContent: visual.value }));
+    return;
+  }
+  if (visual.kind === 'bars') {
+    const max = Math.max(...visual.items.map((item) => item.value));
+    box.replaceChildren(title, ...visual.items.map((item) => {
+      const row = document.createElement('div');
+      row.className = `visualRow${item.selected ? ' selected' : ''}`;
+      const label = document.createElement('div');
+      label.className = 'visualLabel';
+      label.append(Object.assign(document.createElement('span'), { textContent: item.label }),
+        Object.assign(document.createElement('strong'), { textContent: item.text }));
+      const track = document.createElement('div');
+      track.className = 'visualTrack';
+      const fill = document.createElement('span');
+      fill.style.width = `${item.value / max * 100}%`;
+      track.append(fill);
+      row.append(label, track);
+      return row;
+    }));
+    return;
+  }
+  const cards = document.createElement('div');
+  cards.className = 'visualCards';
+  cards.replaceChildren(...visual.items.map((item) => {
+    const card = document.createElement('div');
+    card.className = 'visualCard';
+    card.append(Object.assign(document.createElement('b'), { textContent: item.label }),
+      Object.assign(document.createElement('span'), { textContent: `연소득 ${item.income}` }),
+      Object.assign(document.createElement('span'), { textContent: `순자산 ${item.netWorth}` }));
+    return card;
+  }));
+  box.replaceChildren(title, cards);
+}
+
 // ---------- 장면 ----------
 function renderScene() {
   const s = state.scene;
   $('years').textContent = s.years;
   $('heading').textContent = s.heading;
   $('lines').replaceChildren(...s.lines.map((t) => Object.assign(document.createElement('p'), { textContent: t })));
+  renderSceneVisual(s.visual);
   $('events').replaceChildren(...s.events.map((e) => {
     const li = document.createElement('li');
     const b = document.createElement('b');
@@ -230,6 +298,7 @@ $('next').addEventListener('click', () => advance());
 // ---------- 마지막 ----------
 function showEnd() {
   $('summary').textContent = state.result.summary;
+  paintPreview('endPreview', 'endCount');
   $('endStat').textContent = state.nowStat;
   $('toast').textContent = '';
   show('end');
@@ -301,6 +370,23 @@ $('card').addEventListener('click', async () => {
   g.fillStyle = color('--ink');
   g.font = '800 52px Hahmlet';
   g.fillText('그해 태어난 1,000명', PAD, PAD + 52);
+
+  const here = Math.round(cohorts[state.year].aliveRatio * TOTAL);
+  g.lineWidth = 16;
+  g.strokeStyle = color('--rule');
+  g.beginPath();
+  g.arc(866, 164, 78, 0, Math.PI * 2);
+  g.stroke();
+  g.strokeStyle = color('--seal');
+  g.beginPath();
+  g.arc(866, 164, 78, -Math.PI / 2, -Math.PI / 2 + here / TOTAL * Math.PI * 2);
+  g.stroke();
+  g.fillStyle = color('--seal');
+  g.font = '800 38px Hahmlet';
+  g.textAlign = 'center';
+  g.fillText(String(here), 866, 178);
+  g.textAlign = 'left';
+  g.fillStyle = color('--ink');
 
   g.font = '800 72px Hahmlet';
   const lines = wrap(g, state.result.summary, W - PAD * 2);

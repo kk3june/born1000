@@ -60,6 +60,31 @@ body {
 .hint { font-family: var(--sans); font-size: 0.95rem; color: var(--ink-soft); margin: 0 0 32px; }
 .yearLink { font-family: var(--sans); color: var(--ink-soft); font-size: 0.95rem; }
 
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  margin: 0 0 28px;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-family: var(--sans);
+}
+.ring {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--seal) var(--ratio), var(--rule) 0);
+  display: grid;
+  place-items: center;
+}
+.ring::after { content: ''; width: 62px; height: 62px; border-radius: 50%; background: #fff; }
+.preview strong { display: block; color: var(--seal); font-size: 2rem; line-height: 1.2; }
+.preview span { display: block; font-size: 0.85rem; line-height: 1.5; color: var(--ink-soft); }
+.endPreview { margin: 24px 0 0; }
+
 .years { font-family: var(--sans); font-size: 0.9rem; color: var(--ink-soft); margin: 0 0 6px; }
 .heading { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 20px; outline: none; }
 
@@ -115,8 +140,13 @@ body {
 }
 
 /* 동갑 1,000명 무리 */
-.crowd { margin: 0 0 24px; }
+.crowd { margin: 24px 0; }
 #crowd { display: block; }
+.distribution { display: flex; overflow: hidden; height: 13px; border-radius: 20px; margin-top: 14px; background: var(--rule); }
+.distribution span { display: block; height: 100%; background: var(--ink-soft); opacity: 0.45; }
+.distribution span.mine { background: var(--seal); opacity: 1; }
+.distribution span.gone { background: var(--rule); opacity: 1; }
+.spotlight { margin: 10px 0 4px; font: 600 1rem var(--sans); color: var(--seal); }
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -129,6 +159,22 @@ body {
 .legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); }
 .legend span.mine { color: var(--ink); font-weight: 600; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+.sceneVisual { margin: 24px 0 0; padding: 18px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; font-family: var(--sans); }
+.sceneVisual h3 { margin: 0 0 16px; font-size: 0.95rem; }
+.visualBadge { display: block; color: var(--seal); font: 800 clamp(2.5rem, 11vw, 4rem) var(--serif); }
+.visualRow { margin-top: 12px; }
+.visualLabel { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; }
+.visualLabel strong { white-space: nowrap; }
+.visualTrack { height: 12px; margin-top: 6px; border-radius: 12px; background: var(--rule); overflow: hidden; }
+.visualTrack span { display: block; height: 100%; border-radius: 12px; background: var(--ink-soft); }
+.visualRow.selected .visualLabel { color: var(--seal); font-weight: 600; }
+.visualRow.selected .visualTrack span { background: var(--seal); }
+.visualCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.visualCard { padding: 14px; background: var(--paper); border-radius: 6px; }
+.visualCard b, .visualCard span { display: block; }
+.visualCard b { margin-bottom: 8px; font-size: 0.8rem; }
+.visualCard span { font-size: 0.9rem; line-height: 1.6; }
 
 /* 갈림길 선택지 */
 .options { display: flex; flex-direction: column; gap: 10px; }

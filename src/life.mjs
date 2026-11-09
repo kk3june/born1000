@@ -146,6 +146,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       key: 'military', ...at(20),
       lines: ['스무 살, 입대할 나이가 되었습니다.', `그 무렵 육군 복무기간은 ${months}이었습니다.`],
       events: [],
+      visual: { kind: 'badge', title: '그해 육군 복무기간', value: months },
       stat: `${rule.why}. 지금은 ${military.now}개월입니다.`
         + (rule.months === longest ? ` 1953년 이후 가장 긴 복무기간이었습니다.` : ''),
       note: `스무 살에 입대했다고 보고 육군 기준으로 계산했습니다. 방위병·면제 등은 반영하지 않았습니다. 출처: ${military.sourceShort}`,
@@ -215,7 +216,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const line = my.siblings === '0' ? '당신은 외동으로 자랐습니다.'
       : my.siblings === '5+' ? '당신에게는 형제자매가 다섯 명도 넘게 있었습니다.'
         : `당신에게는 형제자매가 ${SIB_WORD[my.siblings]} 명 있었습니다.`;
-    const tfrText = (v) => (Math.round(v * 10) / 10).toString();
+    const tfrText = (v) => v.toFixed(1);
     yield {
       key: 'family', heading: `${Y}년`, years: '형제자매', progress: 0,
       lines: [line], events: [],
@@ -316,7 +317,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       lines: ['스물다섯 살이 되었습니다.', `그해 ${PAY_WHO[grade]} 20대 후반 근로자는 한 달에 평균 ${won(pay[grade].nominal)}을 받았습니다.`],
       events: eventsIn(21, 25),
       stat: `2025년 돈으로 바꾸면 약 ${won(pay[grade].today)}입니다.`,
-      edu: `같은 해 20대 후반 월급: ${Object.keys(PAY_SHORT).map((g) => `${PAY_SHORT[g]} ${won(pay[g].nominal)}`).join(', ')}`,
+      visual: { kind: 'bars', title: '그해 20대 후반 근로자 평균 월급',
+        items: Object.keys(PAY_SHORT).map((g) => ({ label: PAY_SHORT[g], value: pay[g].nominal, text: won(pay[g].nominal), selected: g === grade })) },
       note: fp.estimated
         ? '2009년 이전은 2009년의 학력별 임금에 그해 1인당 국민소득 비율을 곱해 추정한 값입니다. 학력 간 격차는 2009년 수준으로 가정했습니다.'
         : '출처: 고용노동부 고용형태별근로실태조사 (5인 이상 사업체, 월임금총액)',
@@ -410,9 +412,13 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const byAge = finance.byAge[FINANCE_AGE(age)];
     yield {
       key: 'now-money', ...nowAt,
-      lines: [`${FINANCE_EDU_LINE[group]}은 1년에 평균 ${money(byEdu.income)}을 벌고, 빚을 뺀 재산은 평균 ${money(byEdu.netWorth)}입니다.`],
+      lines: ['같은 학력과 나이대의 가구 평균으로 살림을 살펴봅니다.'],
       events: [],
-      stat: `당신 나이대(${FINANCE_AGE(age)}) 가구는 평균 ${money(byAge.income)}을 벌고, 재산은 ${money(byAge.netWorth)}입니다.`,
+      stat: '',
+      visual: { kind: 'cards', title: '가구 평균으로 본 살림', items: [
+        { label: FINANCE_EDU_LINE[group], income: money(byEdu.income), netWorth: money(byEdu.netWorth) },
+        { label: `${FINANCE_AGE(age)} 가구`, income: money(byAge.income), netWorth: money(byAge.netWorth) },
+      ] },
       note: `출처: ${finance.source}`,
     };
   }

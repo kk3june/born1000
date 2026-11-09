@@ -22,6 +22,11 @@
       <p class="lead">태어난 해를 고르면, 그해 태어난 한 사람의 인생을 살아 봅니다.</p>
       <p class="hint">내가 태어난 해, 또는 부모님이 태어난 해를 골라 보세요. (1950~2000년)</p>
 
+      <div class="preview" id="startPreview" aria-live="polite">
+        <div class="ring" aria-hidden="true"></div>
+        <div><span>그해 엄마들은 평균</span><strong id="previewCount"></strong><span id="previewNow">의 아이를 낳았습니다</span></div>
+      </div>
+
       <label class="field">
         <span>태어난 해</span>
         <select id="year"></select>
@@ -46,13 +51,16 @@
   <section class="screen" id="life" hidden>
     <div class="progress" aria-hidden="true"><span id="progress"></span></div>
     <div class="body scene" id="scene">
-      <figure class="crowd" id="crowdBox">
-        <canvas id="crowd" role="img" aria-label="동갑 1,000명. 빨간 점이 당신입니다."></canvas>
-        <figcaption class="legend" id="legend"></figcaption>
-      </figure>
       <p class="years" id="years"></p>
       <h2 class="heading" id="heading" tabindex="-1"></h2>
       <div class="lines" id="lines"></div>
+      <figure class="crowd" id="crowdBox">
+        <canvas id="crowd" role="img" aria-label="동갑 1,000명. 빨간 점이 당신입니다."></canvas>
+        <div class="distribution" id="distribution" aria-hidden="true"></div>
+        <p class="spotlight" id="spotlight"></p>
+        <figcaption class="legend" id="legend"></figcaption>
+      </figure>
+      <div class="sceneVisual" id="sceneVisual" hidden></div>
       <p class="stat" id="stat"></p>
       <p class="edu" id="edu"></p>
       <p class="note" id="note"></p>
@@ -71,6 +79,10 @@
     <div class="body">
       <p class="years">2025년 기준 · 당신의 인생</p>
       <h2 class="summary" id="summary" tabindex="-1"></h2>
+      <div class="preview endPreview" id="endPreview">
+        <div class="ring" aria-hidden="true"></div>
+        <div><span>동갑 1,000명 중</span><strong id="endCount"></strong><span>2025년 한국에 거주</span></div>
+      </div>
       <p class="stat" id="endStat"></p>
       <p class="toast" id="toast" role="status"></p>
 

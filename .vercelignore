@@ -1,0 +1,8 @@
+# 배포에는 사이트가 읽는 파일만 올린다
+.env
+.git
+node_modules
+data/raw
+scripts
+test
+README.md

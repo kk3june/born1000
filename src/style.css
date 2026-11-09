@@ -96,15 +96,6 @@ body {
   word-break: keep-all;
 }
 
-.events {
-  list-style: none;
-  margin: 24px 0 0;
-  padding: 0 0 0 16px;
-  border-left: 2px solid var(--rule);
-}
-.events li { font-size: 1rem; line-height: 1.6; margin-bottom: 12px; word-break: keep-all; }
-.events b { display: block; font-family: var(--sans); font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); }
-.events small { display: block; font-size: 0.9rem; color: var(--ink-soft); }
 
 .stat {
   margin: 28px 0 0;
@@ -274,3 +265,50 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
   .scene.enter { animation: none; }
   .progress span { transition: none; }
 }
+
+/* ---------- 시대: 나이 타임라인 + 카드 ---------- */
+.era { margin: 28px 0 0; }
+.eraTimeline svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tlLine { stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.tlTick { stroke: var(--ink-soft); stroke-width: 1; }
+.tlText { font: 600 9px var(--sans); fill: var(--ink-soft); }
+.tlDot { fill: var(--ink-soft); opacity: 0.45; }
+.tlMine { fill: var(--seal); }
+.tlHere { fill: var(--ink); }
+.eraCards {
+  display: flex; align-items: flex-start; gap: 12px; margin: 14px calc(var(--gutter) * -1) 0; padding: 4px var(--gutter) 8px;
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter);
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.eraCards::-webkit-scrollbar { display: none; }
+.eraCard {
+  flex: 0 0 84%; scroll-snap-align: start; background: #fff; border: 1px solid var(--rule); border-radius: 12px;
+  padding: 0 0 16px; overflow: hidden; font-family: var(--sans);
+}
+.eraCard h3 { margin: 6px 16px 0; font: 700 1.1rem/1.45 var(--serif); word-break: keep-all; }
+.eraKind { margin: 14px 16px 0; font-size: 0.8rem; font-weight: 600; color: var(--seal); white-space: pre; }
+.eraDetail { margin: 8px 16px 0; font-size: 0.92rem; line-height: 1.65; color: var(--ink-soft); word-break: keep-all; }
+.eraArt { background: var(--paper); }
+.kind-history .eraArt { background: #ece7df; }
+.kind-economy .eraArt { background: #e4ebe6; }
+.kind-life .eraArt { background: #e6e9f0; }
+.kind-education .eraArt { background: #efe9dc; }
+.kind-culture .eraArt { background: #f0e4e2; }
+.eraArt svg { display: block; width: 100%; height: auto; }
+.thenNow { padding-top: 2px; }
+.thenNowRows { margin: 12px 16px 0; display: grid; gap: 12px; }
+.thenNowRow { display: grid; grid-template-columns: auto auto 1fr; grid-template-areas: 'label label label' 'then arrow now' 'note note note'; align-items: baseline; column-gap: 10px; }
+.tnLabel { grid-area: label; font-size: 0.8rem; color: var(--ink-soft); }
+.tnThen { grid-area: then; font: 700 1.15rem var(--serif); }
+.tnArrow { grid-area: arrow; color: var(--ink-soft); }
+.tnNow { grid-area: now; font: 700 1.15rem var(--serif); color: var(--seal); }
+.tnNote { grid-area: note; font-size: 0.78rem; color: var(--ink-soft); }
+.eraSource { margin: 14px 16px 0; font-size: 0.72rem; line-height: 1.5; color: var(--ink-soft); }
+.eraDots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+.eraDots span { width: 6px; height: 6px; border-radius: 50%; background: var(--rule); }
+.eraDots span.on { background: var(--ink); }
+/* 일러스트 색 */
+.ik { fill: var(--ink); } .is { fill: var(--seal); } .ir { fill: var(--rule); } .im { fill: var(--ink-soft); } .iw { fill: #fff; } .ip { fill: var(--paper); }
+.ikl, .isl, .iwl { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ikl { stroke: var(--ink); } .isl { stroke: var(--seal); } .iwl { stroke: #fff; }
+.dash { stroke-dasharray: 10 8; } .thick { stroke-width: 5; } .op { opacity: 0.25; }

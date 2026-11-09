@@ -1,12 +1,14 @@
 import { startLife, NOW_YEAR } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
 import { seededRandom, replayLife } from './share.mjs';
+import { illustration, KIND_NAME } from './illustrations.mjs';
 
-const [cohorts, events, finance, military] = await Promise.all([
+const [cohorts, events, finance, military, era] = await Promise.all([
   fetch('data/cohorts.json').then((r) => r.json()),
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/finance.json').then((r) => r.json()),
   fetch('data/military.json').then((r) => r.json()),
+  fetch('data/era.json').then((r) => r.json()),
 ]);
 
 const $ = (id) => document.getElementById(id);
@@ -245,6 +247,89 @@ function renderSceneVisual(visual) {
   box.replaceChildren(title, cards);
 }
 
+// ---------- 시대: 나이 타임라인 + 그때와 지금 + 사건 카드 ----------
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
+
+// 만 원 단위 → '8,900원', '5,257만 원'
+const manwon = (v) => (v < 1 ? `${Math.round(v * 10000).toLocaleString('ko-KR')}원` : `${Math.round(v).toLocaleString('ko-KR')}만 원`);
+// 그때 → 지금 변화: 늘었으면 '약 ○배로', 줄었으면 '○% 수준으로'
+const times = (a, b) => {
+  const x = b / a;
+  if (x < 1) return `${Math.round(x * 100)}% 수준으로 줄었습니다`;
+  return `약 ${x >= 10 ? Math.round(x).toLocaleString('ko-KR') : x.toFixed(1)}배로 늘었습니다`;
+};
+
+function eraCard(year) {
+  const now = era.now;
+  const rows = [];
+  if (era.gni[year] && era.gni[now]) {
+    rows.push(['1인당 국민소득', `${manwon(era.gni[year])}`, `${manwon(era.gni[now])}`, times(era.gni[year], era.gni[now])]);
+  }
+  if (era.cpi[year] && era.cpi[now]) {
+    const won = 10000 * (era.cpi[now] / era.cpi[year]);
+    rows.push(['물가', '1만 원', `${Math.round(won / 10000).toLocaleString('ko-KR')}만 원`, '그때 1만 원어치 물건을 지금 사려면']);
+  }
+  if (era.births[year] && era.births[now]) {
+    rows.push(['태어난 아기', `${Math.round(era.births[year] / 10000)}만 명`, `${Math.round(era.births[now] / 10000)}만 명`, times(era.births[year], era.births[now])]);
+  }
+  if (!rows.length) return null;
+  const card = el('article', 'eraCard thenNow');
+  card.append(el('p', 'eraKind', '그때와 지금'), el('h3', null, `${year}년 → ${now}년`));
+  const table = el('div', 'thenNowRows');
+  for (const [label, then, nowText, note] of rows) {
+    const row = el('div', 'thenNowRow');
+    row.append(el('span', 'tnLabel', label), el('strong', 'tnThen', then), el('span', 'tnArrow', '→'), el('strong', 'tnNow', nowText), el('small', 'tnNote', note));
+    table.append(row);
+  }
+  card.append(table, el('p', 'eraSource', `출처: ${era.source}`));
+  return card;
+}
+
+function eventCard(e) {
+  const card = el('article', `eraCard kind-${e.kind}`);
+  const art = el('div', 'eraArt');
+  art.innerHTML = illustration(e.id); // 우리 코드가 만든 SVG 문자열 (외부 입력 아님)
+  card.append(art, el('p', 'eraKind', `${KIND_NAME[e.kind] ?? ''}  ${e.year}년, ${e.age}살`), el('h3', null, e.title));
+  if (e.detail) card.append(el('p', 'eraDetail', e.detail));
+  return card;
+}
+
+// 0살 → 지금 나이 막대: 평생의 사건(작은 점), 이번 장면의 사건(인주색), 지금 위치(삼각형)
+function eraTimeline(s) {
+  const Y = state.year;
+  const age = cohorts[Y].age;
+  const x = (a) => 12 + (a / age) * 296;
+  const mine = new Set(s.events.map((e) => e.id));
+  const life = events.filter((e) => e.year >= Y && e.year - Y <= age);
+  const here = s.progress * age;
+  const ticks = [];
+  for (let a = 0; a <= age; a += 10) ticks.push(`<path class="tlTick" d="M${x(a)} 26 V32"/><text class="tlText" x="${x(a)}" y="44" text-anchor="middle">${a}</text>`);
+  return `<svg viewBox="0 0 320 48" aria-hidden="true"><path class="tlLine" d="M12 26 H308"/>${ticks.join('')}`
+    + life.map((e) => `<circle class="${mine.has(e.id) ? 'tlMine' : 'tlDot'}" cx="${x(e.year - Y)}" cy="26" r="${mine.has(e.id) ? 5 : 3}"/>`).join('')
+    + `<path class="tlHere" d="M${x(here) - 6} 8 H${x(here) + 6} L${x(here)} 16 Z"/><text class="tlText" x="${Math.min(300, Math.max(20, x(here)))}" y="6" text-anchor="middle">${Math.round(here)}살</text></svg>`;
+}
+
+function renderEra(s) {
+  const year = s.eraYear ?? (s.events[0] ? state.year + s.events[0].age : null);
+  const cards = [];
+  if (year && s.events.length) { const tn = eraCard(year); if (tn) cards.push(tn); }
+  cards.push(...s.events.map(eventCard));
+  const box = $('era');
+  box.hidden = cards.length === 0;
+  if (!cards.length) return;
+  $('eraTimeline').innerHTML = eraTimeline(s);
+  const track = $('eraCards');
+  track.replaceChildren(...cards);
+  track.scrollLeft = 0;
+  const dots = $('eraDots');
+  dots.replaceChildren(...cards.map((_, i) => el('span', i === 0 ? 'on' : '')));
+  dots.hidden = cards.length < 2;
+  track.onscroll = () => {
+    const i = Math.round(track.scrollLeft / (track.firstElementChild.offsetWidth + 12));
+    [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+  };
+}
+
 // ---------- 장면 ----------
 function renderScene() {
   const s = state.scene;
@@ -252,15 +337,7 @@ function renderScene() {
   $('heading').textContent = s.heading;
   $('lines').replaceChildren(...s.lines.map((t) => Object.assign(document.createElement('p'), { textContent: t })));
   renderSceneVisual(s.visual);
-  $('events').replaceChildren(...s.events.map((e) => {
-    const li = document.createElement('li');
-    const b = document.createElement('b');
-    b.textContent = `${e.age}살`;
-    li.append(b, e.title);
-    if (e.detail) li.append(Object.assign(document.createElement('small'), { textContent: e.detail }));
-    return li;
-  }));
-  $('events').hidden = s.events.length === 0;
+  renderEra(s);
   $('stat').textContent = s.stat ?? '';
   $('edu').textContent = s.edu ?? '';
   $('note').textContent = s.note ?? '';

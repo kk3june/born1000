@@ -289,6 +289,16 @@ const finance = {
 };
 await writeFile('data/finance.json', JSON.stringify(finance, null, 1));
 
+// 그때 vs 지금 카드용: 연도별 1인당 국민소득(만 원), 소비자물가지수, 출생아 수
+const era = {
+  now: CENSUS_YEAR,
+  gni: Object.fromEntries((await load('kosis_gni.json')).rows.map((r) => [r.PRD_DE, +r.DT])),
+  cpi: Object.fromEntries((await load('kosis_cpi.json')).rows.map((r) => [r.PRD_DE, +r.DT])),
+  births: Object.fromEntries(Object.entries(births).map(([y, b]) => [y, b.count])),
+  source: '한국은행 국민계정(1인당 국민총소득), 통계청 소비자물가지수·인구동향조사, UN WPP(1970년 이전 출생아 수)',
+};
+await writeFile('data/era.json', JSON.stringify(era));
+
 
 // ---------- 형제자매 ----------
 // 그해 합계출산율: 1970년부터 통계청, 그 이전은 UN 추정치

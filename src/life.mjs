@@ -120,8 +120,9 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   const shown = new Set();
   const eventsIn = (from, to) => events
     .filter((e) => !shown.has(e) && e.year >= Y && e.year <= NOW_YEAR && e.year - Y >= from && e.year - Y <= Math.min(to, age))
-    .map((e) => { shown.add(e); return { age: e.year - Y, title: e.title, detail: e.detail }; });
-  const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age });
+    .map((e) => { shown.add(e); return { id: e.id, kind: e.kind, year: e.year, age: e.year - Y, title: e.title, detail: e.detail }; });
+  // eraYear: '그때와 지금' 카드가 비교할 연도
+  const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age, eraYear: Y + a });
 
   const my = { siblings: '0', education: 'none', status: 'graduated', marital: 'never', children: '0', region: null, birthplace: 'home', work: 'none', housing: null };
   const { place } = cohort.bySex[sex];
@@ -198,7 +199,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     ? `약 ${Math.round(cohort.births.count / 10000)}만 명`
     : `${cohort.births.count.toLocaleString('ko-KR')}명`;
   yield {
-    key: 'birth', heading: `${Y}년`, years: '태어남', progress: 0,
+    key: 'birth', heading: `${Y}년`, years: '태어남', progress: 0, eraYear: Y,
     lines: ['당신이 태어났습니다.', `그해 이 땅에서 ${born}이 함께 태어났습니다.`],
     events: eventsIn(0, 6),
     stat: '그중 1,000명을 따라가 봅니다. 빨간 점이 당신입니다.',

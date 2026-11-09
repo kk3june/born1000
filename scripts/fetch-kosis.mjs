@@ -11,7 +11,7 @@ const SIDO = ['11', '21', '22', '23', '24', '25', '26', '29', '31', '32', '33', 
 // prdSe: 연간 표는 'Y', 인구총조사(5년 주기) 표는 'F'.
 // objL1, objL2, ... 는 통계표의 분류 순서(행정구역 → 성별 → 연령 등)를 따른다.
 const TABLES = [
-  { name: 'births', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['11'], start: '1970', end: '2000', prdSe: 'Y',
+  { name: 'births', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['11'], start: '1970', end: '2025', prdSe: 'Y',
     note: '연도별 출생아 수 (인구동향조사)' },
   { name: 'tfr', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['30'], start: '1970', end: '2025', prdSe: 'Y',
     note: '연도별 합계출산율 (인구동향조사)' },

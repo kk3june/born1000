@@ -16,15 +16,17 @@ export function replayLife({ cohort, birthYear, sex, events, finance, military, 
   let step = life.steps.next();
   let used = 0;
   let nowStat = '';
+  const picks = {};
   while (!step.done) {
     if (step.value.key === 'now') nowStat = step.value.stat;
     if (step.value.choice) {
       const pick = choices[used++];
       if (!step.value.choice.options.some((option) => option.key === pick)) return null;
+      picks[step.value.key] = pick;
       step = life.steps.next(pick);
     } else {
       step = life.steps.next();
     }
   }
-  return used === choices.length ? { ...step.value, nowStat } : null;
+  return used === choices.length ? { ...step.value, nowStat, picks, people: life.people } : null;
 }

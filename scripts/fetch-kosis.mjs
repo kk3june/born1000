@@ -56,9 +56,20 @@ const TABLES = [
     start: '1953', end: '2025', prdSe: 'Y', note: '1인당 국민총소득 명목 원화 (한국은행 국민계정)' },
   { name: 'cpi', tblId: 'DT_1J22003', itmId: 'T', objL: ['T10'], start: '1965', end: '2025', prdSe: 'Y',
     note: '소비자물가지수 전국 (2020=100)' },
+
+  // ----- 태어남·결혼·남은 시간 -----
+  { name: 'sexratio', tblId: 'DT_1B8000F', itmId: 'T1', objL: ['31'], start: '1970', end: '2025', prdSe: 'Y',
+    note: '연도별 출생성비 (여아 100명당 남아, 인구동향조사)' },
+  { name: 'marriage_age', tblId: 'DT_1B83A05', itmId: 'T1+T2', objL: ['00'], start: '1990', end: '2025', prdSe: 'Y',
+    note: '연도별 평균초혼연령 (남편 T1, 아내 T2, 전국, 인구동향조사)' },
+  { name: 'life_table', tblId: 'DT_1B42', itmId: 'T6+T16+T26', objL: ['ALL'], start: '1970', end: '2025', prdSe: 'Y',
+    note: '완전생명표 1세별 기대여명 (전체 T6, 남자 T16, 여자 T26)' },
 ];
 
-for (const t of TABLES) {
+// 인자로 이름을 주면 그 표만 받는다. 예: node --env-file=.env scripts/fetch-kosis.mjs sexratio life_table
+const only = process.argv.slice(2);
+
+for (const t of TABLES.filter((x) => !only.length || only.includes(x.name))) {
   const params = new URLSearchParams({
     method: 'getList', apiKey, orgId: t.orgId ?? '101', tblId: t.tblId, itmId: t.itmId,
     prdSe: t.prdSe ?? 'F', startPrdDe: t.start, endPrdDe: t.end, format: 'json', jsonVD: 'Y',

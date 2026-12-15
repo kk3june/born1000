@@ -10,16 +10,16 @@ export const NOW_YEAR = 2025;
 const RANK = { none: 0, elementary: 1, middle: 2, high: 3, college: 4, university: 5, master: 6, doctor: 7 };
 const KID_WORD = { 1: '하나', 2: '둘', 3: '셋', '4+': '넷 이상' };
 const JOB = {
-  manager: { name: '관리자', line: '관리자로 일합니다' },
-  professional: { name: '전문직', line: '전문직으로 일합니다' },
-  clerk: { name: '사무직', line: '사무직으로 일합니다' },
-  service: { name: '서비스직', line: '서비스직으로 일합니다' },
-  sales: { name: '판매직', line: '판매 일을 합니다' },
-  farming: { name: '농림어업', line: '농사를 짓거나 바다, 숲에서 일합니다' },
-  craft: { name: '기능직', line: '기술을 가진 기능직으로 일합니다' },
-  machine: { name: '기계 조작·조립', line: '기계를 다루거나 조립하는 일을 합니다' },
-  labor: { name: '단순 노무', line: '몸을 쓰는 단순 노무 일을 합니다' },
-  other: { name: '그 밖의 일', line: '그 밖의 일을 합니다' },
+  manager: { short: '관리자로 일한다', name: '관리자', line: '관리자로 일합니다' },
+  professional: { short: '전문직으로 일한다', name: '전문직', line: '전문직으로 일합니다' },
+  clerk: { short: '사무직으로 일한다', name: '사무직', line: '사무직으로 일합니다' },
+  service: { short: '서비스직으로 일한다', name: '서비스직', line: '서비스직으로 일합니다' },
+  sales: { short: '판매 일을 한다', name: '판매직', line: '판매 일을 합니다' },
+  farming: { short: '농림어업에서 일한다', name: '농림어업', line: '농사를 짓거나 바다, 숲에서 일합니다' },
+  craft: { short: '기능직으로 일한다', name: '기능직', line: '기술을 가진 기능직으로 일합니다' },
+  machine: { short: '기계를 다루는 일을 한다', name: '기계 조작·조립', line: '기계를 다루거나 조립하는 일을 합니다' },
+  labor: { short: '단순 노무 일을 한다', name: '단순 노무', line: '몸을 쓰는 단순 노무 일을 합니다' },
+  other: { short: '그 밖의 일을 한다', name: '그 밖의 일', line: '그 밖의 일을 합니다' },
 };
 const HOUSE_LINE = {
   own: '당신은 자기 집에 삽니다.',
@@ -76,8 +76,8 @@ const makeVis = (goneLabel) => (groups, mine, of) => ({
   groups: [...groups, { key: 'gone', label: goneLabel }], mine, of: (p) => (p.alive ? of(p) : 'gone'),
 });
 
-export function startLife({ cohort, birthYear, sex, events, finance, military, rand }) {
-  const people = simulate(cohort, birthYear, sex);
+export function startLife({ cohort, birthYear, sex, events, finance, military, rand, people: given }) {
+  const people = given ?? simulate(cohort, birthYear, sex);
   const alive = people.filter((p) => p.alive);
   const meIndex = people.indexOf(alive[Math.floor(rand() * alive.length)]);
   return { people, meIndex, steps: lifeSteps({ cohort, birthYear, sex, people, alive, events, finance, military, rand }) };
@@ -128,9 +128,23 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   const shown = new Set();
   const eventsIn = (from, to) => events
     .filter((e) => !shown.has(e) && e.year >= Y && e.year <= NOW_YEAR && e.year - Y >= from && e.year - Y <= Math.min(to, age))
-    .map((e) => { shown.add(e); return { id: e.id, kind: e.kind, year: e.year, age: e.year - Y, title: e.title, detail: e.detail }; });
+    .map((e) => { shown.add(e); return { id: e.id, kind: e.kind, major: !!e.major, image: e.image ?? null, year: e.year, age: e.year - Y, title: e.title, detail: e.detail }; });
   // eraYear: '그때와 지금' 카드가 비교할 연도
   const at = (a) => ({ heading: `${a}살`, years: `${Y + a}년`, progress: a / age, eraYear: Y + a });
+
+  // ---------- 10년 장면: 서른·마흔·쉰·예순·일흔에 그 10년의 사건을 모아 보여 준다 ----------
+  const DECADE = { 30: '서른', 40: '마흔', 50: '쉰', 60: '예순', 70: '일흔' };
+  function decade(a) {
+    if (age < a) return null;
+    const list = eventsIn(a, a === 70 ? 200 : a + 9);
+    if (!list.length) return null;
+    const until = a === 70 || a + 9 >= age ? '지금까지' : `${a + 9}살까지`;
+    return {
+      key: `decade-${a}`, ...at(a),
+      lines: [`${DECADE[a]} 살이 되었습니다.`, `${until} 당신이 지나온 세상의 일들입니다.`],
+      events: list,
+    };
+  }
 
   const my = { siblings: '0', education: 'none', status: 'graduated', marital: 'never', children: '0', region: null, birthplace: 'home', work: 'none', housing: null };
   const { place } = cohort.bySex[sex];
@@ -215,7 +229,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     : `${cohort.births.count.toLocaleString('ko-KR')}명`;
   yield {
     key: 'birth', heading: `${Y}년`, years: '태어남', progress: 0, eraYear: Y,
-    lines: ['당신이 태어났습니다.', `그해 이 땅에서 ${born}이 함께 태어났습니다.`],
+    lines: ['당신이 태어났습니다.', `그해 이 땅에서 ${born}이 함께 태어났습니다.`, ...sexRatioLine(cohort.family)],
     events: eventsIn(0, 6),
     stat: '그중 1,000명을 따라가 봅니다. 빨간 점이 당신입니다.',
     // 첫 장면에서는 1,000명 모두 같은 색으로 (결말은 마지막에)
@@ -347,21 +361,21 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     const pick = yield {
       key: 'fork-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 20 / age, eraYear: Y + 20,
       lines: ['어른이 되었습니다.', '결혼하고 싶나요?'],
-      events: eventsIn(20, 34),
+      events: eventsIn(20, 29),
       choice: { options: [{ key: 'yes', label: '결혼하고 싶다' }, { key: 'no', label: '혼자 살겠다' }] },
     };
     const m = mine().marital;
     const ok = pick === 'yes' && rand() < 1 - m.never;
-    if (ok) {
-      my.marital = pickWeighted({ married: m.married, widowed: m.widowed, divorced: m.divorced }, rand);
-      my.children = pickWeighted(cohort.childrenByEdu[my.education], rand);
-    }
+    if (ok) my.marital = pickWeighted({ married: m.married, widowed: m.widowed, divorced: m.divorced }, rand);
+    const ma = cohort.marriageAge?.[sex];
+    const maNow = cohort.marriageAge?.now;
+    const peerLine = ma ? [`당신 또래 ${sex === 'male' ? '남자' : '여자'}들이 한창 결혼하던 ${ma.year}년, 첫 결혼의 평균 나이는 ${ma.age.toFixed(1)}살이었습니다. ${maNow.year}년에는 ${maNow[sex].toFixed(1)}살입니다.`] : [];
     const line = ok ? '당신은 결혼했습니다.'
       : pick === 'yes' ? (final ? '당신은 결혼을 바랐지만, 인연이 닿지 않았습니다.' : '당신은 결혼을 바라지만, 아직 인연이 닿지 않았습니다.')
         : (final ? '당신은 결혼하지 않고 살기로 했습니다.' : '당신은 아직 결혼하지 않았습니다.');
     yield {
       key: 'result-marriage', heading: '20살 이후', years: `${Y + 20}년부터`, progress: 25 / age,
-      lines: [line], events: [],
+      lines: [line, ...peerLine], events: [],
       stat: `동갑 ${A}명 중 ${everMarried}명이 ${final ? '결혼을 했습니다' : '지금까지 결혼을 했습니다'}.`,
       edu: compare((p) => p.marital !== 'never', '결혼했습니다.'),
       vis: vis([{ key: 'married', label: `결혼함 ${everMarried}명` }, { key: 'never', label: `결혼하지 않음 ${A - everMarried}명` }],
@@ -369,17 +383,35 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     };
   }
 
+  // ---------- 아이 갈림길 (결혼한 사람만) ----------
+  // '낳는다'를 고르면 같은 학력 기혼 동갑의 자녀 수 비율대로, '없이 산다'를 고르면 아이 없이 산다.
+  let wantKids = null;
+  if (my.marital !== 'never') {
+    wantKids = (yield {
+      key: 'fork-children', heading: '결혼한 뒤', years: `${Y + 20}년부터`, progress: 27 / age, eraYear: null,
+      lines: ['가정을 꾸렸습니다.', '아이를 낳을까요?'],
+      events: [],
+      choice: { options: [{ key: 'yes', label: '아이를 낳고 싶다' }, { key: 'no', label: '아이 없이 산다' }] },
+    }) === 'yes';
+    my.children = wantKids ? pickWeighted(cohort.childrenByEdu[my.education], rand) : '0';
+  }
+
+  { const d = decade(30); if (d) yield d; }
+
   // ---------- 아이 ----------
   if (my.marital !== 'never') {
     const k = my.children;
+    const kidLine = !wantKids ? '당신은 아이 없이 둘이서 살기로 했습니다.'
+      : k !== '0' ? `아이 ${josa(KID_WORD[k], '을', '를')} 낳아 길렀습니다.`
+        : cohort.children.incomplete ? '아이를 기다리고 있지만, 아직 아이가 없습니다.' : '아이를 바랐지만, 아이는 생기지 않았습니다.';
     const marriedPeople = alive.filter((p) => p.marital !== 'never');
     const kidCount = (key) => marriedPeople.filter((p) => p.children === key).length;
     const label = (key) => (key === '0' ? '아이 없음' : `아이 ${KID_WORD[key]}`);
     const a = Math.min(35, age);
     yield {
       key: 'children', heading: age >= 35 ? '35살 이후' : `${age}살까지`, years: age >= 35 ? `${Y + 35}년부터` : `${NOW_YEAR}년까지`, progress: a / age,
-      lines: [k === '0' ? '아이는 없었습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 낳아 길렀습니다.`],
-      events: eventsIn(35, 59),
+      lines: [kidLine],
+      events: [],
       stat: `결혼한 동갑 ${marriedPeople.length}명 중 ${kidCount(k)}명이 ${k === '0' ? '아이가 없습니다' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다`}.`
         + (cohort.children.incomplete ? ' 아직 아이를 낳을 수 있는 나이라 이 숫자는 앞으로 바뀝니다.' : ''),
       edu: compare((p) => p.children === k, k === '0' ? '아이가 없습니다.' : `아이 ${josa(KID_WORD[k], '을', '를')} 두었습니다.`,
@@ -401,6 +433,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     };
   }
 
+  for (const a of [40, 50]) { const d = decade(a); if (d) yield d; }
+
   // ---------- 60살 갈림길: 계속 일할까 (60세 이상만) ----------
   let keepWorking = null;
   if (age >= 60) {
@@ -411,6 +445,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
       choice: { options: [{ key: 'work', label: '계속 일한다' }, { key: 'rest', label: '일을 내려놓는다' }] },
     }) === 'work';
   }
+
+  for (const a of [60, 70]) { const d = decade(a); if (d) yield d; }
 
   // ---------- 지금: 일 ----------
   const nowAt = { heading: `${age}살`, years: `${NOW_YEAR}년 기준`, progress: 1 };
@@ -435,7 +471,7 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
     yield {
       key: 'now-work', ...nowAt,
       lines: [workLine ?? (my.work === 'none' ? '지금 당신은 일을 하지 않습니다.' : `지금 당신은 ${JOB[my.work].line}.`)],
-      events: eventsIn(my.marital === 'never' ? 35 : 60, 200),
+      events: eventsIn(0, 200), // 앞 장면에 들어가지 못한 사건 (예: 30살이 안 된 사람의 최근 사건)
       stat: `동갑 ${A}명 중 ${working}명이 지금 일하고 있습니다. 가장 많은 일은 ${JOB[top[0]].name}입니다.`
         + (age >= 70 ? ' (70세 이상은 한 구간으로 묶인 통계라 실제보다 낮게 나올 수 있습니다.)' : ''),
       edu: workCompare(),
@@ -490,7 +526,8 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   }[my.marital];
   yield {
     key: 'now', heading: `${age}살`, years: `${NOW_YEAR}년 기준`, progress: 1,
-    lines: [nowLine], events: [],
+    lines: [nowLine, ...lifeLines(cohort, sex)], events: [],
+    note: cohort.life ? `기대여명은 통계청 ${cohort.life.year}년 생명표의 같은 나이·성별 평균입니다.` : '',
     stat: `그해 태어난 1,000명 중 ${TOTAL - A}명은 2025년 한국에 없습니다. 세상을 떠났거나 멀리 떠났습니다. 당신은 남아 있는 ${A}명 가운데 한 명입니다.`
       + (m('divorced') ? ` 동갑 중 이혼한 사람은 ${m('divorced')}명입니다.` : ''),
     edu: m('divorced') ? compare((p) => p.marital === 'divorced', '이혼했습니다.') : '',
@@ -500,6 +537,22 @@ function* lifeSteps({ cohort, birthYear: Y, sex, alive, events, finance, militar
   };
 
   return { summary: summarize(Y, my, final), my };
+}
+
+// 출생성비 (1970년부터): 자연스러운 출생성비는 여아 100명당 남아 105명 안팎이다
+function sexRatioLine(f) {
+  if (!f.sexRatio) return [];
+  const r = f.sexRatio.toFixed(1);
+  return [`여자 아기 100명이 태어날 때 남자 아기는 ${r}명 태어났습니다.${f.sexRatio >= 110 ? ' 자연스러운 비율(105명 안팎)보다 훨씬 많았습니다.' : ''}`];
+}
+
+// 남은 시간 (생명표)
+function lifeLines(cohort, sex) {
+  const l = cohort.life;
+  if (!l) return [];
+  const lines = [`${cohort.age}살인 당신 또래 ${sex === 'male' ? '남자' : '여자'}에게 남은 시간은 평균 ${Math.round(l.remaining[sex])}년입니다.`];
+  if (l.atBirth) lines.push(`당신이 태어난 해의 기대수명은 ${Math.round(l.atBirth)}살이었습니다. 지금 태어나는 아기는 ${Math.round(l.atBirthNow)}살입니다.`);
+  return lines;
 }
 
 function summarize(Y, my, final) {
@@ -513,9 +566,56 @@ function summarize(Y, my, final) {
     const region = REGION_NAME[my.region];
     parts.push(my.birthplace === 'home' ? `고향 ${josa(region, '을', '를')} 지키며 살고,` : `고향을 떠나 ${region}에 살고,`);
   }
-  if (my.marital === 'never') parts.push(final ? '결혼하지 않았다.' : '아직 결혼하지 않았다.');
-  else parts.push(my.children === '0' ? '결혼했고 아이는 없다.' : `결혼해 아이 ${josa(KID_WORD[my.children], '을', '를')} 길렀다.`);
+  if (my.marital === 'never') parts.push(final ? '결혼하지 않았고,' : '아직 결혼하지 않았고,');
+  else parts.push(my.children === '0' ? '결혼했고 아이는 없고,' : `결혼해 아이 ${josa(KID_WORD[my.children], '을', '를')} 길렀고,`);
+  parts.push(my.work === 'none' ? '지금은 일하지 않는다.' : `지금은 ${JOB[my.work].short}.`);
   return parts.join(' ');
+}
+
+// ---------- 나와 같은 길 ----------
+// 동갑 1,000명 중 나와 같은 조건을 하나씩 더해 가며 몇 명이 남는지 센다.
+export function samePath(people, my) {
+  const eduOf = (e) => (RANK[e] >= RANK.master ? 'master+' : e);
+  const left = (p) => (p.birthplace === 'home' ? 'home' : p.birthplace === 'abroad' ? 'abroad' : 'left');
+  const steps = [['동갑 1,000명', () => true]];
+  steps.push([my.education === 'none' ? '학교에 다니지 못한 사람' : '학력이 같은 사람', (p) => eduOf(p.education) === eduOf(my.education)]);
+  if (my.region) steps.push([my.birthplace === 'home' ? '그중 고향에 남은 사람' : '그중 고향을 떠난 사람', (p) => left(p) === left(my)]);
+  steps.push([my.marital === 'never' ? '그중 결혼하지 않은 사람' : '그중 결혼한 사람', (p) => (p.marital === 'never') === (my.marital === 'never')]);
+  if (my.marital !== 'never') steps.push([my.children === '0' ? '그중 아이가 없는 사람' : `그중 아이가 ${KID_WORD[my.children]}인 사람`, (p) => p.children === my.children]);
+  steps.push([my.work === 'none' ? '그중 지금 일하지 않는 사람' : `그중 ${JOB[my.work].name}인 사람`, (p) => p.work === my.work]);
+  if (my.housing) steps.push([`그중 ${HOUSE_NAME[my.housing]}에 사는 사람`, (p) => p.housing === my.housing]);
+  let group = people.filter((p) => p.alive);
+  return steps.map(([label, pred], i) => {
+    if (i === 0) return { label, count: people.length };
+    group = group.filter(pred);
+    return { label, count: group.length };
+  });
+}
+
+// ---------- 같은 선택으로 다시 산다면 ----------
+// picks: 장면 키 → 고른 선택지. 같은 선택으로 n번 다시 살아 보고, 결과가 얼마나 갈리는지 센다.
+export function sameChoices(args, picks, my, n = 100, seeded) {
+  const people = simulate(args.cohort, args.birthYear, args.sex);
+  const runs = [];
+  for (let i = 0; i < n; i++) {
+    const life = playThrough({ ...args, people, rand: seeded(i + 1) },
+      (s) => (s.choice.options.some((o) => o.key === picks[s.key]) ? picks[s.key] : s.choice.options[0].key));
+    runs.push(life);
+  }
+  const same = (f) => runs.filter((r) => f(r.my) === f(my)).length;
+  const rows = [
+    ['학력', same((m) => m.education)],
+    ['결혼', same((m) => m.marital === 'never')],
+  ];
+  if (my.marital !== 'never') rows.push(['아이 수', same((m) => m.children)]);
+  if (my.region) rows.push(['고향을 떠났는지', same((m) => m.birthplace === 'home')]);
+  rows.push(['하는 일', same((m) => m.work)]);
+  return {
+    n,
+    rows: rows.map(([label, count]) => ({ label, count })),
+    identical: runs.filter((r) => r.summary === summarize(args.birthYear, my, args.cohort.bySex[args.sex].marital.final)).length,
+    distinct: new Set(runs.map((r) => r.summary)).size,
+  };
 }
 
 // 정해진 전략으로 끝까지 살아 본다 (테스트용)

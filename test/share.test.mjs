@@ -22,7 +22,9 @@ test('공유 링크의 시드와 선택으로 같은 결과를 다시 만든다'
     if (pick) choices.push(pick);
     step = life.steps.next(pick);
   }
-  assert.deepEqual(replayLife({ ...args, seed, choices }), { ...step.value, nowStat });
+  const replayed = replayLife({ ...args, seed, choices });
+  assert.deepEqual({ summary: replayed.summary, my: replayed.my, nowStat: replayed.nowStat }, { ...step.value, nowStat });
+  assert.equal(Object.keys(replayed.picks).length, choices.length);
   assert.equal(replayLife({ ...args, seed, choices: ['invalid'] }), null);
   assert.equal(replayLife({ ...args, seed, choices: [...choices, 'no'] }), null);
 });

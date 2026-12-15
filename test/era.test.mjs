@@ -37,3 +37,11 @@ test('장면의 사건에는 카드에 필요한 ID·분야·연도가 실려 �
   for (const e of shown) assert.ok(e.id && e.kind && e.year === 1960 + e.age, JSON.stringify(e));
   for (const s of life.scenes.filter((x) => x.events.length)) assert.ok(s.eraYear || s.events[0], s.key);
 });
+
+test('사건 카드 이미지 경로가 실제 파일을 가리킨다', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const e of events.filter((x) => x.image)) {
+    assert.match(e.image, /^images\/events\/[\w-]+\.jpg$/);
+    assert.ok(existsSync(new URL(`../${e.image}`, import.meta.url)), e.image);
+  }
+});

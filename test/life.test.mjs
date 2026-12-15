@@ -152,3 +152,60 @@ test('다른 선택을 했다면: 내 학력과 다른 학력의 동갑 비교',
   for (const c of [low, high]) for (const r of c.rows) assert.ok(r.mine && r.other && !/NaN|undefined/.test(r.mine + r.other), JSON.stringify(r));
   assert.ok(!compareEducation(cohorts[1995], 1995, 'male', 'high').rows.some((r) => r.label.includes('자기 집')), '35세 미만은 집 비교 없음');
 });
+
+test('아이 없이 산다를 고르면 아이가 없고, 낳고 싶다를 늘 고르면 자녀 수가 통계와 맞는다', () => {
+  const year = 1965;
+  const cohort = cohorts[year];
+  const args = { cohort, birthYear: year, sex: 'female', events, finance, military };
+  const rand = seeded(7);
+  const noKids = (s) => (s.key === 'fork-children' ? 'no' : s.choice.options[0].key);
+  for (let i = 0; i < 200; i++) assert.equal(playThrough({ ...args, rand }, noKids).my.children, '0');
+
+  const married = simulate(cohort, year, 'female').filter((p) => p.alive && p.marital !== 'never');
+  const expect = married.filter((p) => p.children === '2').length / married.length;
+  const runs = Array.from({ length: 6000 }, () => playThrough({ ...args, rand }, always).my).filter((m) => m.marital !== 'never');
+  const got = runs.filter((m) => m.children === '2').length / runs.length;
+  assert.ok(Math.abs(expect - got) <= 0.03, `자녀 둘: 통계 ${expect.toFixed(3)} / 결과 ${got.toFixed(3)}`);
+});
+
+test('나와 같은 길은 조건을 더할수록 줄어들고, 같은 선택으로 다시 살면 결과가 갈린다', async () => {
+  const { samePath, sameChoices } = await import('../src/life.mjs');
+  const { seededRandom } = await import('../src/share.mjs');
+  const args = { cohort: cohorts[1975], birthYear: 1975, sex: 'male', events, finance, military };
+  const people = simulate(cohorts[1975], 1975, 'male');
+  const life = playThrough({ ...args, people, rand: seeded(3) }, always);
+  const steps = samePath(people, life.my);
+  assert.equal(steps[0].count, 1000);
+  for (let i = 1; i < steps.length; i++) assert.ok(steps[i].count <= steps[i - 1].count, JSON.stringify(steps));
+  assert.doesNotMatch(steps.map((s) => s.label).join(), /undefined/);
+
+  const picks = Object.fromEntries(life.scenes.filter((s) => s.choice).map((s) => [s.key, s.choice.options[0].key]));
+  const res = sameChoices(args, picks, life.my, 100, seededRandom);
+  assert.ok(res.distinct > 5, `서로 다른 인생 ${res.distinct}가지`);
+  assert.ok(res.rows.every((r) => r.count >= 0 && r.count <= 100));
+});
+
+test('사건은 한 장면에 한 번만, 10년 장면은 그 10년의 사건만 담는다', () => {
+  for (const year of [1950, 1962, 1978, 1990]) {
+    const life = playThrough({ cohort: cohorts[year], birthYear: year, sex: 'female', events, finance, military, rand: seeded(year) }, always);
+    const ids = life.scenes.flatMap((s) => s.events.map((e) => e.id));
+    assert.equal(new Set(ids).size, ids.length, `${year} 사건 중복`);
+    for (const s of life.scenes.filter((x) => x.key.startsWith('decade-'))) {
+      const a = +s.key.slice(7);
+      for (const e of s.events) assert.ok(e.age >= a && (a === 70 || e.age <= a + 9), `${year} ${s.key} ${e.id} ${e.age}살`);
+    }
+  }
+});
+
+test('출생성비·또래 초혼 나이·남은 시간이 해당하는 해에 나온다', () => {
+  const run = (year, sex) => playThrough({ cohort: cohorts[year], birthYear: year, sex, events, finance, military, rand: seeded(year) }, always);
+  const find = (life, key) => life.scenes.find((s) => s.key === key).lines.join(' ');
+  const y90 = run(1990, 'male');
+  assert.match(find(y90, 'birth'), /남자 아기는 116\.5명.*훨씬 많았습니다/);
+  assert.match(find(y90, 'now'), /남은 시간은 평균 \d+년/);
+  assert.match(find(y90, 'now'), /기대수명은 72살/);
+  assert.match(find(run(1980, 'female'), 'result-marriage'), /첫 결혼의 평균 나이는 \d+\.\d살/);
+  const y55 = run(1955, 'female');
+  assert.doesNotMatch(find(y55, 'birth'), /남자 아기/); // 1970년 이전은 출생성비 통계 없음
+  assert.doesNotMatch(find(y55, 'now'), /태어난 해의 기대수명/);
+});

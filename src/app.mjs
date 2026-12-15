@@ -1,4 +1,4 @@
-import { startLife, NOW_YEAR, compareEducation } from './life.mjs';
+import { startLife, NOW_YEAR, compareEducation, samePath, sameChoices } from './life.mjs';
 import { TOTAL } from './simulate.mjs';
 import { seededRandom, replayLife } from './share.mjs';
 import { illustration, KIND_NAME } from './illustrations.mjs';
@@ -29,6 +29,7 @@ const state = {
   seed: null,
   actualSex: null,
   choices: [],
+  picks: {}, // 장면 키 → 고른 선택지 (같은 선택으로 다시 살아 보기용)
 };
 
 function show(name) {
@@ -68,6 +69,7 @@ function live() {
   state.seed = crypto.getRandomValues(new Uint32Array(1))[0];
   state.actualSex = sex;
   state.choices = [];
+  state.picks = {};
   state.life = startLife({ cohort: cohorts[state.year], birthYear: state.year, sex, events, finance, military, rand: seededRandom(state.seed) });
   history.replaceState(null, '', `?y=${state.year}&s=${state.sex}`);
   show('life'); // 화면이 보여야 무리 크기를 잴 수 있다
@@ -78,7 +80,7 @@ $('begin').addEventListener('click', live);
 
 // 다음 장면으로. 갈림길이면 고른 값을 넘긴다.
 function advance(pick) {
-  if (state.scene?.choice) state.choices.push(pick);
+  if (state.scene?.choice) { state.choices.push(pick); state.picks[state.scene.key] = pick; }
   const res = state.life.steps.next(pick);
   if (res.done) { state.result = res.value; showEnd(); return; }
   state.scene = res.value;
@@ -272,6 +274,9 @@ function eraCard(year) {
   if (era.births[year] && era.births[now]) {
     rows.push(['태어난 아기', `${Math.round(era.births[year] / 10000)}만 명`, `${Math.round(era.births[now] / 10000)}만 명`, times(era.births[year], era.births[now])]);
   }
+  if (era.lifeExp?.[year] && era.lifeExp[era.lifeExpYear]) {
+    rows.push(['기대수명', `${Math.round(era.lifeExp[year])}살`, `${Math.round(era.lifeExp[era.lifeExpYear])}살`, `그해 태어난 아기가 살 것으로 내다본 나이`]);
+  }
   if (!rows.length) return null;
   const card = el('article', 'eraCard thenNow');
   card.append(el('p', 'eraKind', '그때와 지금'), el('h3', null, `${year}년 → ${now}년`));
@@ -288,9 +293,31 @@ function eraCard(year) {
 function eventCard(e) {
   const card = el('article', `eraCard kind-${e.kind}`);
   const art = el('div', 'eraArt');
-  art.innerHTML = illustration(e.id); // 우리 코드가 만든 SVG 문자열 (외부 입력 아님)
+  if (e.image) {
+    // AI로 만든 사진 이미지. 불러오지 못하면 직접 그린 일러스트로 바꾼다
+    const img = Object.assign(document.createElement('img'), { src: e.image, alt: '', decoding: 'async' });
+    img.addEventListener('error', () => { art.classList.remove('photo'); art.innerHTML = illustration(e.id); });
+    art.classList.add('photo');
+    art.append(img, el('span', 'aiMark', 'AI로 만든 이미지'));
+  } else {
+    art.innerHTML = illustration(e.id); // 우리 코드가 만든 SVG 문자열 (외부 입력 아님)
+  }
   card.append(art, el('p', 'eraKind', `${KIND_NAME[e.kind] ?? ''}  ${e.year}년, ${e.age}살`), el('h3', null, e.title));
   if (e.detail) card.append(el('p', 'eraDetail', e.detail));
+  return card;
+}
+
+// 카드로 다 보여 주지 못한 사건을 한 장에
+function moreCard(list) {
+  const card = el('article', 'eraCard moreCard');
+  card.append(el('p', 'eraKind', '이 무렵의 다른 일들'), el('h3', null, `${list[0].year}~${list.at(-1).year}년`));
+  const ul = el('ul', 'moreList');
+  for (const e of list) {
+    const li = el('li');
+    li.append(el('span', 'moreWhen', `${e.year}년 · ${e.age}살`), el('strong', null, e.title), el('small', null, e.detail));
+    ul.append(li);
+  }
+  card.append(ul);
   return card;
 }
 
@@ -309,9 +336,22 @@ function eraTimeline(highlight, hereAge) {
 
 // 장면 하나를 여러 장으로: 본문 → 사건 한 장씩 → 그때와 지금.
 // 갈림길 장면은 시대 배경을 먼저 보고 마지막 장(본문)에서 고르도록 순서를 뒤집는다.
+// 사건이 많으면 분야가 겹치지 않게 몇 개만 카드로 보여 주고, 나머지는 한 장에 모은다.
+const MAX_CARDS = 4;
+function pickFeatured(list) {
+  if (list.length <= MAX_CARDS) return new Set(list);
+  const picked = list.filter((e) => e.major).slice(0, MAX_CARDS - 1); // 큰 사건은 늘 카드로
+  for (const e of list) if (picked.length < MAX_CARDS - 1 && !picked.some((p) => p.kind === e.kind)) picked.push(e);
+  for (const e of list) if (picked.length < MAX_CARDS - 1 && !picked.includes(e)) picked.push(e);
+  return new Set(picked);
+}
+
 function buildPages(s) {
   const year = s.eraYear ?? (s.events[0] ? state.year + s.events[0].age : null);
-  const story = s.events.map((e) => ({ type: 'event', e }));
+  const featured = pickFeatured(s.events);
+  const story = s.events.filter((e) => featured.has(e)).map((e) => ({ type: 'event', e }));
+  const rest = s.events.filter((e) => !featured.has(e));
+  if (rest.length) story.push({ type: 'more', list: rest });
   if (year && s.events.length && eraCard(year)) story.push({ type: 'era', year });
   return s.choice ? [...story, { type: 'main' }] : [{ type: 'main' }, ...story];
 }
@@ -352,10 +392,10 @@ function renderPage() {
   if (main) {
     if (s.vis) { crowd.redraw(); crowd.update(s.vis); renderLegend(s.vis); }
   } else {
-    const highlight = new Set(p.type === 'event' ? [p.e.id] : s.events.map((e) => e.id));
-    const here = p.type === 'event' ? p.e.age : (p.year - state.year);
+    const highlight = new Set(p.type === 'event' ? [p.e.id] : p.type === 'more' ? p.list.map((e) => e.id) : s.events.map((e) => e.id));
+    const here = p.type === 'event' ? p.e.age : p.type === 'more' ? p.list[0].age : (p.year - state.year);
     $('eraTimeline').innerHTML = eraTimeline(highlight, here);
-    $('storyCard').replaceChildren(p.type === 'event' ? eventCard(p.e) : eraCard(p.year));
+    $('storyCard').replaceChildren(p.type === 'event' ? eventCard(p.e) : p.type === 'more' ? moreCard(p.list) : eraCard(p.year));
   }
 
   // 갈림길은 마지막 장에서만 고른다. 그 전에는 '다음'
@@ -420,9 +460,51 @@ function showEnd() {
     }));
     $('compareNote').textContent = cmp.note;
   }
+  renderPath();
+  renderReplay();
   $('toast').textContent = '';
   show('end');
   $('summary').focus({ preventScroll: true });
+}
+
+// 나와 같은 길: 조건을 하나씩 더할수록 줄어드는 동갑
+function renderPath() {
+  const people = state.result.people ?? state.life?.people;
+  const steps = people && state.result.my ? samePath(people, state.result.my) : null;
+  $('path').hidden = !steps;
+  if (!steps) return;
+  $('pathRows').replaceChildren(...steps.map((st) => {
+    const row = el('div', 'visualRow');
+    const label = el('div', 'visualLabel');
+    label.append(el('span', null, st.label), el('strong', null, `${st.count.toLocaleString('ko-KR')}명`));
+    const track = el('div', 'visualTrack');
+    const fill = el('span');
+    fill.style.width = `${Math.max(st.count / 10, st.count ? 0.6 : 0)}%`;
+    track.append(fill);
+    row.append(label, track);
+    return row;
+  }));
+  const last = steps.at(-1).count;
+  $('pathLead').textContent = last === 0
+    ? '모든 조건이 당신과 같은 동갑은 1,000명 중 아무도 없습니다. 이 길은 당신만의 것입니다.'
+    : last === 1 ? '모든 조건이 당신과 같은 동갑은 1,000명 중 단 한 명입니다.'
+      : `모든 조건이 당신과 같은 동갑은 1,000명 중 ${last}명입니다.`;
+}
+
+// 같은 선택으로 100번 다시 살면: 선택과 운이 각각 얼마나 작용하는지
+function renderReplay() {
+  const my = state.result.my;
+  if (!my) { $('replay').hidden = true; return; }
+  const res = sameChoices({ cohort: cohorts[state.year], birthYear: state.year, sex: state.actualSex, events, finance, military },
+    state.picks, my, 100, seededRandom);
+  $('replay').hidden = false;
+  $('replayLead').textContent = `같은 선택을 하고 100번 다시 살면 서로 다른 인생이 ${res.distinct}가지 나옵니다. `
+    + (res.identical ? `지금과 똑같은 인생은 ${res.identical}번입니다.` : '지금과 똑같은 인생은 한 번도 나오지 않습니다.');
+  $('replayRows').replaceChildren(...res.rows.map((r) => {
+    const tr = document.createElement('tr');
+    tr.append(el('th', null, r.label), el('td', 'mine', `${r.count}번`));
+    return tr;
+  }));
 }
 
 $('again').addEventListener('click', live);
@@ -550,6 +632,7 @@ if (sharedSeed !== null && sharedChoices !== null && Number.isInteger(seedNumber
     state.seed = seedNumber;
     state.actualSex = sharedSex;
     state.choices = choices;
+    state.picks = result.picks;
     state.result = result;
     state.nowStat = result.nowStat;
     showEnd();

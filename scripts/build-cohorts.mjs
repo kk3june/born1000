@@ -289,13 +289,51 @@ const finance = {
 };
 await writeFile('data/finance.json', JSON.stringify(finance, null, 1));
 
+// ---------- 태어남·결혼·남은 시간 (인구동향조사, 생명표) ----------
+const sexRatio = Object.fromEntries((await load('kosis_sexratio.json')).rows.map((r) => [r.PRD_DE, +r.DT]));
+const marriageRows = (await load('kosis_marriage_age.json')).rows;
+const marriageAge = { male: {}, female: {} }; // 연도 → 평균초혼연령
+for (const r of marriageRows) marriageAge[r.ITM_ID === 'T1' ? 'male' : 'female'][r.PRD_DE] = +r.DT;
+const lifeRows = (await load('kosis_life_table.json')).rows;
+const LIFE_SEX = { T6: 'all', T16: 'male', T26: 'female' };
+const lifeExp = { all: {}, male: {}, female: {} }; // 성별 → 연도 → 나이 → 기대여명
+for (const r of lifeRows) {
+  const a = parseInt(r.C1_NM, 10);
+  if (Number.isNaN(a)) continue; // '계' 등
+  ((lifeExp[LIFE_SEX[r.ITM_ID]][r.PRD_DE] ??= {}))[a] = num(r.DT);
+}
+const LIFE_LAST = Math.max(...Object.keys(lifeExp.all).map(Number));
+const MARRIAGE_YEARS = Object.keys(marriageAge.male).map(Number);
+const MARRIAGE_LAST = Math.max(...MARRIAGE_YEARS);
+
+// 또래가 첫 결혼을 하던 해: 그해 평균초혼연령과 그해 내 나이가 가장 가까운 해 (1년 넘게 어긋나면 없음)
+const marriageFor = (birthYear) => Object.fromEntries(['male', 'female'].map((sx) => {
+  let best = null;
+  for (const t of MARRIAGE_YEARS) {
+    const gap = Math.abs(t - birthYear - marriageAge[sx][t]);
+    if (gap <= 1 && (!best || gap < best.gap)) best = { gap, year: t, age: marriageAge[sx][t] };
+  }
+  return [sx, best && { year: best.year, age: best.age }];
+}));
+const lifeFor = (birthYear) => {
+  const age = Math.min(100, CENSUS_YEAR - birthYear);
+  return {
+    atBirth: lifeExp.all[birthYear]?.[0] ?? null, // 1970년부터
+    atBirthNow: lifeExp.all[LIFE_LAST][0],
+    remaining: Object.fromEntries(['all', 'male', 'female'].map((sx) => [sx, lifeExp[sx][LIFE_LAST][age]])),
+    year: LIFE_LAST,
+  };
+};
+
 // 그때 vs 지금 카드용: 연도별 1인당 국민소득(만 원), 소비자물가지수, 출생아 수
 const era = {
   now: CENSUS_YEAR,
   gni: Object.fromEntries((await load('kosis_gni.json')).rows.map((r) => [r.PRD_DE, +r.DT])),
   cpi: Object.fromEntries((await load('kosis_cpi.json')).rows.map((r) => [r.PRD_DE, +r.DT])),
   births: Object.fromEntries(Object.entries(births).map(([y, b]) => [y, b.count])),
-  source: '한국은행 국민계정(1인당 국민총소득), 통계청 소비자물가지수·인구동향조사, UN WPP(1970년 이전 출생아 수)',
+  lifeExp: Object.fromEntries(Object.entries(lifeExp.all).map(([y, ages]) => [y, ages[0]])),
+  lifeExpYear: LIFE_LAST,
+  source: '한국은행 국민계정(1인당 국민총소득), 통계청 소비자물가지수·인구동향조사, 생명표(기대수명), UN WPP(1970년 이전 출생아 수)',
 };
 await writeFile('data/era.json', JSON.stringify(era));
 
@@ -420,7 +458,10 @@ for (let y = FIRST; y <= LAST; y++) {
     })),
     children: children(age), // 기혼여성 기준
     housing: housing(age), // 가구주 기준, 35세 미만은 null
-    family: { tfr: tfr[y].value, tfrSource: tfr[y].source, tfrNow: TFR_NOW, siblings: siblings(y) },
+    family: { tfr: tfr[y].value, tfrSource: tfr[y].source, tfrNow: TFR_NOW, siblings: siblings(y),
+      sexRatio: sexRatio[y] ?? null, sexRatioNow: sexRatio[CENSUS_YEAR] }, // 출생성비는 1970년부터
+    marriageAge: { ...marriageFor(y), now: { year: MARRIAGE_LAST, male: marriageAge.male[MARRIAGE_LAST], female: marriageAge.female[MARRIAGE_LAST] } },
+    life: lifeFor(y),
     firstPay: firstPay(y),
   };
   // 자녀·집도 전체 비율에 맞춘다 (가중치: 남녀 합 학력 분포)
@@ -444,6 +485,8 @@ for (const [y, c] of Object.entries(cohorts)) {
   }
   for (const [k, v] of Object.entries(c.housing ?? {})) vals[`housing.${k}`] = v;
   vals['family.tfr'] = c.family.tfr;
+  for (const [sx, v] of Object.entries(c.life.remaining)) vals[`life.remaining.${sx}`] = v;
+  vals['life.atBirthNow'] = c.life.atBirthNow;
   for (const [sx, g] of Object.entries(c.firstPay.bySex)) for (const [k, v] of Object.entries(g)) { vals[`firstPay.${sx}.${k}`] = v.nominal; vals[`firstPay.${sx}.${k}.today`] = v.today; }
   for (const [k, v] of Object.entries(c.family.siblings.pct)) vals[`family.siblings.${k}`] = v;
   for (const [sx, s] of Object.entries(c.bySex)) for (const [l, b] of Object.entries(s.byEdu)) {

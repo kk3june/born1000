@@ -346,14 +346,14 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
     position: sticky; top: calc(env(safe-area-inset-top) + 20px); margin-top: 0;
   }
   /* 사건 카드: 그림 왼쪽, 글 오른쪽. 남는 높이는 위아래 1fr 줄로 보내 글을 세로 가운데에 모은다 */
-  .storyCard .eraCard:not(.thenNow) {
+  .storyCard .eraCard:not(.thenNow):not(.moreCard) {
     display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     grid-template-rows: 1fr auto auto auto 1fr; padding: 0;
   }
-  .storyCard .eraCard:not(.thenNow) .eraArt { grid-column: 1; grid-row: 1 / -1; display: flex; align-items: center; }
-  .storyCard .eraCard:not(.thenNow) .eraKind { grid-column: 2; grid-row: 2; margin-top: 0; }
-  .storyCard .eraCard:not(.thenNow) h3 { grid-column: 2; grid-row: 3; }
-  .storyCard .eraCard:not(.thenNow) .eraDetail { grid-column: 2; grid-row: 4; padding-bottom: 4px; }
+  .storyCard .eraCard:not(.thenNow):not(.moreCard) .eraArt { grid-column: 1; grid-row: 1 / -1; display: flex; align-items: center; }
+  .storyCard .eraCard:not(.thenNow):not(.moreCard) .eraKind { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .storyCard .eraCard:not(.thenNow):not(.moreCard) h3 { grid-column: 2; grid-row: 3; }
+  .storyCard .eraCard:not(.thenNow):not(.moreCard) .eraDetail { grid-column: 2; grid-row: 4; padding-bottom: 4px; }
   .storyPage .eraTimeline svg { max-width: 640px; margin: 0 auto; }
   .storyCard .thenNow { max-width: 560px; }
   #life .bar { align-self: flex-end; width: 50%; }
@@ -369,3 +369,23 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 .compare td { text-align: right; padding: 8px 0 8px 8px; border-top: 1px solid var(--rule); font-weight: 600; white-space: nowrap; }
 .compare td.mine { color: var(--seal); }
 .compareLead { margin: -4px 0 12px; font-size: 0.85rem; color: var(--ink-soft); }
+
+/* 이 무렵의 다른 일들 (카드로 다 못 보여 준 사건) */
+.moreList { list-style: none; margin: 12px 18px 0; padding: 0; }
+.moreList li { padding: 10px 0; border-top: 1px solid var(--rule); display: grid; gap: 2px; }
+.moreList li:first-child { border-top: 0; }
+.moreWhen { font-size: 0.75rem; font-weight: 600; color: var(--seal); }
+.moreList strong { font: 700 1.02rem/1.4 var(--serif); word-break: keep-all; }
+.moreList small { font-size: 0.88rem; line-height: 1.55; color: var(--ink-soft); word-break: keep-all; }
+
+/* 나와 같은 길: 마지막 줄(모든 조건이 같은 사람)을 인주색으로 */
+.pathRows .visualRow:last-child .visualLabel { color: var(--seal); font-weight: 600; }
+.pathRows .visualRow:last-child .visualTrack span { background: var(--seal); }
+
+/* 사건 카드 사진 (AI 생성, 2:1) */
+.eraArt.photo { position: relative; aspect-ratio: 2 / 1; overflow: hidden; }
+.eraArt.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.aiMark {
+  position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 0.7rem; line-height: 1.6;
+}
